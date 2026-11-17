@@ -20,7 +20,7 @@ from tdoc_crawler.database.main_files import (
     list_main_file_overrides,
     set_main_file_override,
 )
-from tdoc_crawler.models.main_files import MainFileSelector, MainFileSource
+from tdoc_crawler.models.main_files import CachedMainFile, MainFileSelector, MainFileSource
 from tdoc_crawler.tdocs.operations.main_file import (
     member_candidates,
     resolve_main_file,
@@ -180,6 +180,62 @@ class TestOverrideStorage:
 
         with pytest.raises(ValueError, match="invalid-member-path"):
             asyncio.run(run())
+
+
+class TestStoredAndSingleFileSelection:
+    """Stored decisions are reused; one candidate needs no classification."""
+
+    def test_cached_member_reused_with_original_provenance(self, archive_dir: Path) -> None:
+        cached = CachedMainFile(member_path="Cover sheet.pdf", source=MainFileSource.DECISION_MODEL, confidence=0.91)
+
+        selection = resolve_main_file(archive_dir, "S4-261599", cached=cached)
+
+        assert selection.relative_path == "Cover sheet.pdf"
+        assert selection.source is MainFileSource.DECISION_MODEL
+        assert selection.confidence == pytest.approx(0.91)
+
+    def test_manual_override_still_wins_over_cached(self, archive_dir: Path) -> None:
+        cached = CachedMainFile(member_path="Cover sheet.pdf", source=MainFileSource.DECISION_MODEL)
+
+        selection = resolve_main_file(
+            archive_dir,
+            "S4-261599",
+            override_member="Agenda item 9.1.pptx",
+            cached=cached,
+        )
+
+        assert selection.relative_path == "Agenda item 9.1.pptx"
+        assert selection.source is MainFileSource.MANUAL_OVERRIDE
+
+    def test_stale_cached_member_falls_back(self, archive_dir: Path) -> None:
+        cached = CachedMainFile(member_path="gone.pdf", source=MainFileSource.DECISION_MODEL)
+
+        selection = resolve_main_file(archive_dir, "S4-261599", cached=cached)
+
+        assert selection.source is MainFileSource.HEURISTIC
+        assert selection.relative_path == "S4-261599 On binaural capture.docx"
+
+    def test_single_file_uses_heuristic_even_with_manual_selector(self, tmp_path: Path) -> None:
+        extract_dir = tmp_path / "S4-261599"
+        extract_dir.mkdir()
+        (extract_dir / "S4-261599.pdf").write_bytes(b"%PDF-1.4")
+        config = CheckoutConfig(selector=MainFileSelector.MANUAL)
+
+        selection = resolve_main_file(extract_dir, "S4-261599", config=config)
+
+        assert selection.relative_path == "S4-261599.pdf"
+        assert selection.source is MainFileSource.HEURISTIC
+
+    def test_single_file_skips_decision_model(self, tmp_path: Path) -> None:
+        extract_dir = tmp_path / "S4-261599"
+        extract_dir.mkdir()
+        (extract_dir / "S4-261599.pdf").write_bytes(b"%PDF-1.4")
+        config = CheckoutConfig(selector=MainFileSelector.DECISION_MODEL, systemone_api_key="key")
+
+        with patch("tdoc_crawler.tdocs.operations.main_file._post_systemone", side_effect=AssertionError("model called")):
+            selection = resolve_main_file(extract_dir, "S4-261599", config=config)
+
+        assert selection.source is MainFileSource.HEURISTIC
 
 
 class TestMainFileCli:

@@ -31,7 +31,7 @@ from tdoc_crawler.cli.config import load_cli_config
 from tdoc_crawler.cli.constants import HELP_PANEL_CRAWLING, HELP_PANEL_MAIN, HELP_PANEL_QUERY
 from tdoc_crawler.cli.crawl import crawl_tdocs, refresh_meeting_tdocs
 from tdoc_crawler.cli.formatting import format_output
-from tdoc_crawler.cli.main_file_app import main_file_app
+from tdoc_crawler.cli.main_file_app import main_file_app, print_main_file_state
 from tdoc_crawler.cli.printing import statistics_to_dict
 from tdoc_crawler.cli.query import query_tdocs
 from tdoc_crawler.cli.utils import launch_file
@@ -107,6 +107,7 @@ def open_tdoc(
             help="Main-file strategy for this run: heuristic, decision_model, or manual (overrides config)",
         ),
     ] = None,
+    output: OutputFormatOption = OutputFormat.TABLE,
     verbosity: VerbosityOption = DEFAULT_VERBOSITY,
 ) -> None:
     """Download, extract, and open a TDoc file."""
@@ -150,6 +151,13 @@ def open_tdoc(
 
         if result.fetch_errors:
             console.print(f"[yellow]{len(result.fetch_errors)} issues detected during targeted crawl[/yellow]")
+
+        if result.stored_state is not None:
+            print_main_file_state(
+                result.stored_state,
+                output,
+                table_title=f"Main file for {normalized_id}",
+            )
 
         selection = result.selection
         console.print(f"[green]Opening {selection.path} [dim](main file: {selection.source})")

@@ -10,7 +10,12 @@ Download (if needed), extract, and open the main document of a TDoc with the
 system default application. The main file is picked from the archive by the
 configured selector (`heuristic` by default; see `checkout.selector` in
 [Configuration](config.md)) and can be overridden per TDoc with
-[`main-file`](#main-file).
+[`main-file`](#main-file). A previously stored classification is reused when its
+member path still exists in the archive, so the decision model does not re-run;
+if the archive changed, selection falls back to the configured chain and the
+record is replaced. An archive with a single eligible file is always labeled
+`heuristic`, regardless of the global selector (an explicit per-TDoc manual
+override still wins).
 
 ```bash
 3gpp-crawler tdoc open S4-250638
@@ -21,7 +26,7 @@ configured selector (`heuristic` by default; see `checkout.selector` in
 `checkout.selector` for that run only. Decision-model selection additionally
 requires an API key (`checkout.systemone_api_key` / `TDC_CHECKOUT_SYSTEMONE_API_KEY`
 or `TYPESAFE_API_KEY`); without one, `tdoc open` logs and falls back to the
-heuristic. The resulting source is printed (`main file: heuristic|decision_model|manual_override`).
+heuristic. The resulting source is printed (`main file: heuristic|decision_model|manual_override`), together with the same stored-classification row that `main-file show` prints (member path, selector, source, confidence, note); `open` still launches the document afterward.
 
 ### `checkout`
 
@@ -79,7 +84,11 @@ fails loudly if the stored member is no longer inside the archive.
 `tdoc open` also records the resulting classification in the database —
 member path, source (`manual_override`, `decision_model`, `heuristic`),
 selector, confidence — so a later run can replay it. `show` displays both
-the override and that stored record.
+the override and that stored record. `open` and `show` share one lookup and
+row-building path (`TDocDatabase.get_main_file_state()` /
+`print_main_file_state()`), so their reported details are identical. A reused
+classification keeps its original source, selector and confidence; only a
+changed selection rewrites the record.
 
 ```bash
 3gpp-crawler tdoc main-file set S4-250638 "Cover sheet.pdf" --note "real contribution"

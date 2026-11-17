@@ -20,10 +20,10 @@ from tdoc_crawler.cli.formatting import TableColumnSpec, print_structured_output
 from tdoc_crawler.config.settings import CheckoutConfig, PathConfig
 from tdoc_crawler.database import TDocDatabase
 from tdoc_crawler.database.main_files import (
+    MainFileStoredState,
     clear_main_file_override,
-    get_main_file_override,
-    get_main_file_record,
     list_main_file_overrides,
+    load_main_file_state,
     set_main_file_override,
 )
 from tdoc_crawler.logging import DEFAULT_LEVEL as DEFAULT_VERBOSITY
@@ -46,6 +46,50 @@ MemberPathArgument = Annotated[
     typer.Argument(help="Archive-relative path of the main file, e.g. 'S4-261599 On binaural capture.docx'"),
 ]
 NoteOption = Annotated[str | None, typer.Option("--note", "-n", help="Free-text note explaining the choice")]
+
+
+MAIN_FILE_TABLE_COLUMNS = [
+    TableColumnSpec(key="tdoc_id", header="TDoc"),
+    TableColumnSpec(key="member_path", header="Member"),
+    TableColumnSpec(key="selector", header="Selector"),
+    TableColumnSpec(key="source", header="Source"),
+    TableColumnSpec(key="confidence", header="Confidence"),
+    TableColumnSpec(key="note", header="Note"),
+]
+
+
+def main_file_state_row(state: MainFileStoredState) -> dict[str, str]:
+    """Render one stored main-file state as a flat row."""
+    override, record = state.override, state.record
+    return {
+        "tdoc_id": state.tdoc_id,
+        "member_path": state.override_member or (record.member_path if record is not None else ""),
+        "note": override.note or "" if override is not None else "",
+        "selector": record.selector if record is not None else "manual",
+        "source": record.source if record is not None else "manual_override",
+        "confidence": f"{record.confidence:.3f}" if record is not None and record.confidence is not None else "",
+    }
+
+
+def print_main_file_state(
+    state: MainFileStoredState,
+    output_format: OutputFormat,
+    *,
+    table_title: str,
+) -> None:
+    """Print a stored main-file state — shared by ``show`` and ``open``."""
+    if state.override is None and state.record is None:
+        rprint(
+            f"[dim]No override or stored classification for {state.tdoc_id}; automatic selection applies "
+            "(see `3gpp-crawler config docs --section checkout`).[/dim]",
+        )
+        return
+    print_structured_output(
+        [main_file_state_row(state)],
+        output_format,
+        table_title=table_title,
+        table_columns=MAIN_FILE_TABLE_COLUMNS,
+    )
 
 
 def main_file_set(
@@ -106,40 +150,12 @@ def main_file_show(
     set_verbosity(verbosity)
     normalized_id = normalize_tdoc_id(tdoc_id)
 
-    async def run() -> list[dict[str, str]]:
+    async def run() -> MainFileStoredState:
         async with TDocDatabase(_db_file(ctx)):
-            override = await get_main_file_override(normalized_id)
-            record = await get_main_file_record(normalized_id)
-        if override is None and record is None:
-            rprint(
-                f"[dim]No override or stored classification for {normalized_id}; automatic selection applies "
-                "(see `3gpp-crawler config docs --section checkout`).[/dim]",
-            )
-            return []
-        return [
-            {
-                "tdoc_id": normalized_id,
-                "member_path": override.member_path if override is not None else (record.member_path if record is not None else ""),
-                "note": override.note or "" if override is not None else "",
-                "selector": record.selector if record is not None else "manual",
-                "source": record.source if record is not None else "manual_override",
-                "confidence": f"{record.confidence:.3f}" if record is not None and record.confidence is not None else "",
-            }
-        ]
+            return await load_main_file_state(normalized_id)
 
-    print_structured_output(
-        run_async(run()),
-        output_format,
-        table_title=f"Main-file override for {normalized_id}",
-        table_columns=[
-            TableColumnSpec(key="tdoc_id", header="TDoc"),
-            TableColumnSpec(key="member_path", header="Member"),
-            TableColumnSpec(key="selector", header="Selector"),
-            TableColumnSpec(key="source", header="Source"),
-            TableColumnSpec(key="confidence", header="Confidence"),
-            TableColumnSpec(key="note", header="Note"),
-        ],
-    )
+    state = run_async(run())
+    print_main_file_state(state, output_format, table_title=f"Main-file override for {normalized_id}")
 
 
 def main_file_list(

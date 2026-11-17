@@ -7,7 +7,7 @@ from typing import Any
 
 from oxyde import Model
 
-from tdoc_crawler.database.main_files import get_main_file_override
+from tdoc_crawler.database.main_files import MainFileStoredState, get_main_file_override, load_main_file_state
 from tdoc_crawler.database.meetings import MeetingDatabase
 from tdoc_crawler.database.oxyde_models import (
     MainFileOverride,
@@ -328,6 +328,11 @@ class TDocDatabase(MeetingDatabase):
         callers resolve overrides inside their existing DB session.
         """
         return await get_main_file_override(tdoc_id)
+
+    @staticmethod
+    async def get_main_file_state(tdoc_id: str) -> MainFileStoredState:
+        """Return the shared override + stored-classification view of a TDoc."""
+        return await load_main_file_state(tdoc_id)
 
     @staticmethod
     async def store_meeting_agenda_items(agenda_by_meeting: Mapping[int, Mapping[str, str]]) -> int:

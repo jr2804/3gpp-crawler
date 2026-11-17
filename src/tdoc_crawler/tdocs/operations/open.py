@@ -15,7 +15,7 @@ import niquests as requests
 
 from tdoc_crawler.config.settings import CheckoutConfig, ExtractConfig
 from tdoc_crawler.database import TDocDatabase
-from tdoc_crawler.database.main_files import save_main_file_record
+from tdoc_crawler.database.main_files import MainFileStoredState, save_main_file_record
 from tdoc_crawler.database.oxyde_models import TDocMetadata
 from tdoc_crawler.models.main_files import MainFileSelection, MainFileSelector
 from tdoc_crawler.tdocs.models import TDocQueryConfig
@@ -31,6 +31,7 @@ class TDocOpenResult:
     metadata: TDocMetadata
     selection: MainFileSelection
     fetch_errors: tuple[str, ...] = ()
+    stored_state: MainFileStoredState | None = None
 
 
 class TDocNotFoundError(LookupError):
@@ -94,25 +95,52 @@ async def resolve_tdoc_main_file(
             raise TDocNotFoundError(msg)
 
         metadata = refreshed[0]
-        override = await database.get_main_file_override(normalized_id)
+        stored_state = await database.get_main_file_state(normalized_id)
 
     selection = prepare_tdoc_selection(
         metadata,
         checkout_dir,
-        override_member=override.member_path if override is not None else None,
+        override_member=stored_state.override_member,
+        cached=stored_state.cached(),
         config=checkout_config,
         session=session,
         extract=extract_config,
     )
 
-    selector = MainFileSelector.MANUAL if override is not None else checkout_config.selector
+    await _save_open_record(db_file, metadata.tdoc_id, selection, stored_state, checkout_config)
+
+    return TDocOpenResult(
+        metadata=metadata,
+        selection=selection,
+        fetch_errors=fetch_errors,
+        stored_state=stored_state,
+    )
+
+
+async def _save_open_record(
+    db_file: Path,
+    tdoc_id: str,
+    selection: MainFileSelection,
+    stored_state: MainFileStoredState,
+    checkout_config: CheckoutConfig,
+) -> None:
+    """Persist a fresh selection; keep the original record when reused.
+
+    Reusing a stored classification must not silently replace its source,
+    selector or timestamp — that would destroy the provenance we just
+    trusted. Anything else (manual override, fresh model or heuristic
+    decision, stale-member fallback) replaces the record as before.
+    """
+    record = stored_state.record
+    if record is not None and record.member_path == selection.relative_path and record.source == selection.source.value:
+        return
+
+    selector = MainFileSelector.MANUAL if stored_state.override is not None else checkout_config.selector
     async with TDocDatabase(db_file):
         await save_main_file_record(
-            metadata.tdoc_id,
+            tdoc_id,
             member_path=selection.relative_path,
             source=selection.source.value,
             selector=selector.value,
             confidence=selection.confidence,
         )
-
-    return TDocOpenResult(metadata=metadata, selection=selection, fetch_errors=fetch_errors)

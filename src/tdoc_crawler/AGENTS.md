@@ -213,24 +213,25 @@ Constraints in force: `tdocs/operations/checkout.py` must not import anything th
 `tdoc open` (`prepare_tdoc_file`) and `tdoc checkout` (`checkout_tdocs` in `cli/checkout.py`) MUST share one business-logic path: both compute the on-disk location via `get_checkout_path()` (mirrors the 3GPP server URL: `checkout_dir/<tsg>/<wg>/<meeting>/Docs/<tdoc_id>`). Never introduce a parallel layout.
 
 The main file inside an extracted zip is resolved by `resolve_main_file()` in
-`tdocs/operations/main_file.py`, used by `prepare_tdoc_selection()` (from which
-`prepare_tdoc_file()`/`tdoc open` delegates). Precedence: manual override
-(`MainFileOverride` table, `tdoc main-file`) > decision model (`checkout.selector`
-= `decision_model`, TypeSafe System One) > heuristic. `tdoc open --selector`
-overrides the configured strategy for one run. `tdoc open`, MCP `get_tdoc_main_file`, and
-`resolve_tdoc_main_file()` share that orchestration; each automatic selection is
-saved as a `MainFileRecord`. `reclassify_tdocs()` (CLI/MCP `reclassify`) replays
-classification for checked-out TDocs and skips manual choices unless explicitly
-forced. `selector = manual`
-turns the automatic chain off (no override stored → `FileNotFoundError`). The heuristic
-(`select_heuristic_main_file`, optional `title` kwarg enables a difflib fuzzy
-match) ranking, in order: exact `<tdoc_id>.<ext>` name > title similarity
-(threshold 0.6) > name starts with the TDoc ID (case-insensitive) > carries
-revision marks (content probe, `.docx` only) > `DocumentType` declaration order
-(`models/base.py`: `.docx > .pptx > .ppt > .pdf > .xlsx > .doc > .xls`;
-subjective, make configurable if it ever bites) > most recent mtime, then name.
-Fallbacks: largest document-suffix file, then largest non-clutter file.
-`_select_main_file()` remains as a compat wrapper and only runs the heuristic.
+`tdocs/operations/main_file.py`, via `prepare_tdoc_selection()` (used by
+`prepare_tdoc_file()`/`tdoc open`). Precedence: manual override (`MainFileOverride`,
+`tdoc main-file`) > stored classification whose member still exists (reused with
+its original source/confidence, no model call) > single eligible file (heuristic,
+regardless of global selector) > decision model (`checkout.selector=decision_model`,
+TypeSafe System One) > heuristic. `tdoc open --selector` overrides the strategy
+for one run. `open`, MCP `get_tdoc_main_file`, and `resolve_tdoc_main_file()` share
+that orchestration; `TDocDatabase.get_main_file_state()` is the single
+override+record lookup used by `open` and `main-file show`. A reused record keeps
+its provenance (no rewrite); a stale member falls back and replaces the record.
+`reclassify_tdocs()` replays classification for checked-out TDocs and skips manual
+choices unless forced. `selector = manual` raises `FileNotFoundError` without an
+override or reusable record. The heuristic (`select_heuristic_main_file`, optional
+`title` enables difflib fuzzy match) ranks: exact `<tdoc_id>.<ext>` > title
+similarity (0.6) > ID prefix (case-insensitive) > revision marks (`.docx` content
+probe) > `DocumentType` order (`models/base.py`: `.docx > .pptx > .ppt > .pdf >
+.xlsx > .doc > .xls`; subjective) > mtime, then name. Fallbacks: largest
+document-suffix file, then largest non-clutter file. `_select_main_file()` is a
+compat wrapper running only the heuristic.
 
 Clutter filtering: gitignore-style patterns from `utils/clutter.py`. Defaults ship as packaged data (`utils/clutter-ignore`), copied to `<cache-dir>/clutter-ignore` for user editing (`!` negation re-includes; deleting the file restores defaults). The filter runs at zip extraction (`safe_extract_zip`), because sidecars inherit the original's suffix and suffix-based consumers cannot tell them apart, and in the main-file selector (covers checkout dirs with legacy clutter on disk).
 

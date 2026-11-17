@@ -32,7 +32,7 @@ CLI-only code conventions for the `tdoc_crawler` CLI.
 |--------|----------------|
 | `mgmt_app.py` | `3gpp-crawler` entry point; mounts `tdoc`, `spec`, `meetings`, `work-items`, `config`, `tag`, `database`, `cache`, `mcp` |
 | `tdoc_app.py` | `tdoc-crawler` entry point: crawl, refresh, query, open, stats, checkout; mounts `main-file` |
-| `main_file_app.py` | `tdoc main-file` group: `set`, `clear`, `show`, `list`, `reclassify` — manual overrides plus bulk re-classification of checked-out TDocs (`tdocs/operations/reclassify.py`) |
+| `main_file_app.py` | `tdoc main-file` group: `set`, `clear`, `show`, `list`, `reclassify` — manual overrides plus bulk re-classification of checked-out TDocs (`tdocs/operations/reclassify.py`); `print_main_file_state()` / `MAIN_FILE_TABLE_COLUMNS` are the shared row builder reused by `tdoc open` — never duplicate the show row in another command |
 | `spec_app.py` | `spec-crawler` entry point: crawl, query, checkout, open |
 | `config_app.py` | `config init`, `show`, `validate`, `docs` |
 | `tag_app.py` | `tag add`, `remove`, `list` |
@@ -104,4 +104,4 @@ if mode not in ("fast", "full"):  # ← NEVER do this
 
 Any command that prints data or results (tables, lists, summaries, dumps) MUST accept `--output` / `-o` typed `OutputFormat` (`OutputFormatOption` in `args.py`, default `OutputFormat.TABLE`) and route through `print_structured_output()` / `format_output()` from `cli/formatting.py`. Machine formats must stay clean: no progress bars or status prose on stdout.
 
-Exceptions (text-only by design): `version`, `open` (launches a file), `config init` (writes a file; its target path is a positional argument), `config docs`, and `crawl tdocs` / `meetings crawl` (progress and status only).
+Exceptions (text-only by design): `version`, `config init` (writes a file; its target path is a positional argument), `config docs`, and `crawl tdocs` / `meetings crawl` (progress and status only). `open` launches a file but also prints the stored classification via the shared `print_main_file_state()`, so it accepts `--output` for that row.

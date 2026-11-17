@@ -23,7 +23,7 @@ from tdoc_crawler.database.oxyde_models import MeetingMetadata, TDocMetadata
 from tdoc_crawler.http_client import download_to_file
 from tdoc_crawler.logging import get_logger
 from tdoc_crawler.models.archives import ArchiveKind, ArchiveRecord
-from tdoc_crawler.models.main_files import MainFileSelection, MainFileSource
+from tdoc_crawler.models.main_files import CachedMainFile, MainFileSelection, MainFileSource
 from tdoc_crawler.tdocs.models import TDocStatus
 from tdoc_crawler.tdocs.operations.main_file import (
     resolve_main_file,
@@ -130,6 +130,7 @@ def prepare_tdoc_selection(
     checkout_dir: Path,
     *,
     override_member: str | None = None,
+    cached: CachedMainFile | None = None,
     config: CheckoutConfig | None = None,
     session: requests.Session | None = None,
     extract: ExtractConfig | None = None,
@@ -138,12 +139,13 @@ def prepare_tdoc_selection(
 
     Same download/extract path as :func:`prepare_tdoc_file`; use this
     variant when the caller must show or log the selection source
-    (manual override, decision model, or heuristic).
+    (manual override, stored classification, decision model, or heuristic).
 
     Args:
         metadata: TDoc metadata with download URL.
         checkout_dir: Checkout directory (base of the mirror tree).
         override_member: Stored manual override (archive-relative path).
+        cached: Stored classification reused when its member still exists.
         config: Checkout settings; defaults to ``CheckoutConfig()``.
         session: Optional requests.Session to reuse for downloads.
         extract: Extraction settings; defaults to ``ExtractConfig()``.
@@ -172,6 +174,7 @@ def prepare_tdoc_selection(
         metadata.tdoc_id,
         title=metadata.title,
         override_member=override_member,
+        cached=cached,
         config=config,
         session=session,
     )

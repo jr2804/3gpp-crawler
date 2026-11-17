@@ -126,9 +126,13 @@ downloads and extracts. Override the configured selector for one run with
 `tdoc main-file reclassify --all --selector decision_model`.
 
 Every automatic selection is remembered in the database (member path,
-source, selector, confidence), and `tdoc main-file show` prints it. That is
-what `tdoc main-file reclassify` replays in bulk; manual choices are skipped
-unless `--include-manual --confirm-overwrite` is passed.
+source, selector, confidence). `tdoc open` reuses a stored classification when
+its member path still exists in the archive and prints the same row as
+`tdoc main-file show`, which also displays it. That stored record is what
+`tdoc main-file reclassify` replays in bulk; manual choices are skipped
+unless `--include-manual --confirm-overwrite` is passed. An archive with one
+eligible file is classified as `heuristic` even when the global selector is
+`decision_model` or `manual`; an explicit per-TDoc manual override still wins.
 
 ### Extract Settings
 

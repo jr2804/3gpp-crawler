@@ -59,4 +59,18 @@ class MainFileSelection:
     confidence: float | None = None
 
 
-__all__ = ["MainFileSelection", "MainFileSelector", "MainFileSource", "ReclassifyStatus"]
+@dataclass(frozen=True)
+class CachedMainFile:
+    """A previously stored main-file decision, reusable while its member exists.
+
+    The source and confidence come from the original decision so reusing a
+    stored value does not silently change its provenance.
+    """
+
+    member_path: str
+    source: MainFileSource
+    selector: MainFileSelector | None = None
+    confidence: float | None = None
+
+
+__all__ = ["CachedMainFile", "MainFileSelection", "MainFileSelector", "MainFileSource", "ReclassifyStatus"]

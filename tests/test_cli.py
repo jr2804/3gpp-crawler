@@ -18,7 +18,8 @@ from tdoc_crawler.cli.mgmt_app import mgmt_app
 from tdoc_crawler.cli.workitems_app import workitems_app
 from tdoc_crawler.config import PathConfig
 from tdoc_crawler.database import TDocDatabase
-from tdoc_crawler.database.oxyde_models import TDocMetadata, WorkItemRecord
+from tdoc_crawler.database.main_files import MainFileStoredState
+from tdoc_crawler.database.oxyde_models import MainFileRecord, TDocMetadata, WorkItemRecord
 from tdoc_crawler.database.tags import add_tags, list_tags
 from tdoc_crawler.meetings.models import MeetingQueryConfig
 from tdoc_crawler.models.base import TagKind
@@ -28,6 +29,7 @@ from tdoc_crawler.tdocs.models import TDocQueryConfig
 from tdoc_crawler.tdocs.operations.crawl import TDocCrawlResult
 from tdoc_crawler.tdocs.operations.fetch import FetchMissingResult, is_orphan_tdoc
 from tdoc_crawler.tdocs.operations.open import TDocNotFoundError, TDocOpenResult
+from tdoc_crawler.utils.misc import utc_now
 from tdoc_crawler.workitems.operations import EnrichSummary, WorkItemListComparison
 
 from .conftest import MeetingRow, insert_sample_meetings_async
@@ -797,6 +799,41 @@ class TestOpenCommand:
         mock_resolve.assert_awaited_once()
         mock_launch.assert_called_once_with(mock_file)
         assert "main file: heuristic" in result.output
+
+    @patch("tdoc_crawler.cli.tdoc_app.launch_file")
+    @patch("tdoc_crawler.cli.tdoc_app.resolve_tdoc_main_file")
+    def test_open_prints_stored_main_file_details(
+        self,
+        mock_resolve: AsyncMock,
+        mock_launch: MagicMock,
+        test_cache_dir: Path,
+        sample_tdocs: list[TDocMetadata],
+    ) -> None:
+        """Open reuses the main-file show row builder and still launches the file."""
+        mock_file = test_cache_dir / "test.pdf"
+        selection = MainFileSelection(path=mock_file, relative_path=mock_file.name, source=MainFileSource.DECISION_MODEL, confidence=0.87)
+        record = MainFileRecord(
+            tdoc_id="R1-2301234",
+            member_path=mock_file.name,
+            source="decision_model",
+            selector="decision_model",
+            confidence=0.87,
+            updated_at=utc_now(),
+        )
+        mock_resolve.return_value = TDocOpenResult(
+            metadata=sample_tdocs[0],
+            selection=selection,
+            stored_state=MainFileStoredState(tdoc_id="R1-2301234", record=record),
+        )
+
+        result = runner.invoke(tdoc_app, ["open", "R1-2301234"])
+
+        assert result.exit_code == 0
+        assert "R1-2301234" in result.output
+        assert "test.pdf" in result.output
+        assert "decision_model" in result.output
+        assert "0.870" in result.output
+        mock_launch.assert_called_once_with(mock_file)
 
     @patch("tdoc_crawler.cli.tdoc_app.launch_file")
     @patch("tdoc_crawler.cli.tdoc_app.resolve_tdoc_main_file")

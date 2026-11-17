@@ -74,6 +74,7 @@ For non-primitive types stored as strings in SQLite, subclass `_VersionField` in
 | `MeetingAgendaItem` (Oxyde model) | `oxyde_models.py` | Parent agenda items per meeting, parsed from the meeting's agenda document |
 | `MainFileOverride` (Oxyde model) | `oxyde_models.py` | Manual main-document override per TDoc (archive member path), CRUD in `database/main_files.py` |
 | `MainFileRecord` (Oxyde model) | `oxyde_models.py` | Last computed classification per TDoc (member, source, selector, confidence), CRUD in `database/main_files.py`; user data stays in `MainFileOverride` |
+| `MainFileStoredState` (dataclass) | `main_files.py` | Combined override+record for one TDoc; `load_main_file_state()` / `TDocDatabase.get_main_file_state()` are the single lookup used by `open` and `main-file show`; `cached()` yields a `CachedMainFile` only when a record has a parseable source |
 
 `TDocMetadata` stores only the *parent* working-group id (`tbid`), so
 sub-working-group filtering resolves through the meetings table:

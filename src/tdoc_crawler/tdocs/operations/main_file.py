@@ -5,15 +5,19 @@ Selection has a fixed precedence:
 
 1. A stored manual override for the TDoc (see
    :mod:`tdoc_crawler.database.main_files`) — always wins.
-2. The external System One decision model (TypeSafe) — only when the
+2. A stored classification whose member still exists in the archive —
+   reused with its original source and confidence, so no model call.
+3. When the archive holds exactly one eligible file, that file is chosen
+   by the heuristic regardless of the globally configured selector.
+4. The external System One decision model (TypeSafe) — only when the
    configured :class:`~tdoc_crawler.models.main_files.MainFileSelector`
    is ``decision_model``, the API key is set, and the answer reaches the
    confidence threshold.
-3. Heuristic ranking (offline, deterministic) — the default fallback.
+5. Heuristic ranking (offline, deterministic) — the default fallback.
 
 The heuristic is the default and never requires network access. Selecting
-``manual`` turns the automatic chain off: without a stored override the
-archive cannot be opened.
+``manual`` turns the automatic chain off: without a stored override or a
+reusable stored classification, the archive cannot be opened.
 """
 
 from __future__ import annotations
@@ -29,7 +33,7 @@ from tdoc_crawler.config.settings import CheckoutConfig
 from tdoc_crawler.http_client import create_cached_session
 from tdoc_crawler.logging import get_logger
 from tdoc_crawler.models.base import DocumentType
-from tdoc_crawler.models.main_files import MainFileSelection, MainFileSelector, MainFileSource
+from tdoc_crawler.models.main_files import CachedMainFile, MainFileSelection, MainFileSelector, MainFileSource
 from tdoc_crawler.utils.clutter import is_clutter
 from tdoc_crawler.utils.json_types import JSONObject, coerce_json_value
 
@@ -62,19 +66,22 @@ def resolve_main_file(
     *,
     title: str | None = None,
     override_member: str | None = None,
+    cached: CachedMainFile | None = None,
     config: CheckoutConfig | None = None,
     session: requests.Session | None = None,
 ) -> MainFileSelection:
     """Resolve the main file of an extracted TDoc archive.
 
-    Precedence: manual override > decision model (when configured and
-    confident) > heuristic.
+    Precedence: manual override > still-valid stored classification >
+    single-file heuristic > decision model > heuristic. See the module
+    docstring for details.
 
     Args:
         extract_dir: Directory holding the extracted TDoc contents.
         tdoc_id: TDoc identifier, used by the heuristic and the model.
         title: Optional portal title, used by the heuristic and the model.
         override_member: Stored manual override (archive-relative path).
+        cached: Stored classification reused when its member still exists.
         config: Checkout settings; defaults to ``CheckoutConfig()``.
         session: Optional HTTP session reused for the decision-model call.
 
@@ -93,6 +100,27 @@ def resolve_main_file(
             path=overridden,
             relative_path=overridden.relative_to(extract_dir).as_posix(),
             source=MainFileSource.MANUAL_OVERRIDE,
+        )
+
+    if cached is not None:
+        reusable = _resolve_cached_member(extract_dir, cached.member_path)
+        if reusable is not None:
+            return MainFileSelection(
+                path=reusable,
+                relative_path=reusable.relative_to(extract_dir).as_posix(),
+                source=cached.source,
+                confidence=cached.confidence,
+            )
+
+    candidates = member_candidates(extract_dir)
+    if len(candidates) == 1:
+        # With one eligible file there is nothing to classify, whatever the
+        # configured selector says. Module docstring: step 3.
+        picked = candidates[0]
+        return MainFileSelection(
+            path=picked,
+            relative_path=picked.relative_to(extract_dir).as_posix(),
+            source=MainFileSource.HEURISTIC,
         )
 
     if settings.selector is MainFileSelector.MANUAL:
@@ -207,6 +235,19 @@ def has_revision_marks(path: Path) -> bool:
             return any(_REVISION_MARK_ELEMENTS.search(archive.read(name)) for name in archive.namelist() if name.startswith("word/") and name.endswith(".xml"))
     except (zipfile.BadZipFile, OSError):
         return False
+
+
+def _resolve_cached_member(extract_dir: Path, member_path: str) -> Path | None:
+    """Resolve a stored classification's member, or None when no longer valid.
+
+    Unlike a manual override, a stale stored value must not make ``open``
+    fail: it simply falls back to a fresh selection.
+    """
+    root = extract_dir.resolve()
+    candidate = (root / member_path).resolve()
+    if not candidate.is_relative_to(root) or not candidate.is_file():
+        return None
+    return candidate
 
 
 def _resolve_override(extract_dir: Path, member_path: str) -> Path:

@@ -8,10 +8,50 @@ re-extraction because it is keyed by the archive member path.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from tdoc_crawler.database.oxyde_models import MainFileOverride, MainFileRecord
+from tdoc_crawler.models.main_files import CachedMainFile, MainFileSelector, MainFileSource
 from tdoc_crawler.utils.misc import utc_now
+
+
+@dataclass(frozen=True)
+class MainFileStoredState:
+    """Stored main-file state, shared by ``tdoc open`` and ``main-file show``.
+
+    Both commands resolve a TDoc's main file through this single view of the
+    manual override and the last stored classification, so the stored value
+    is reused consistently and never looked up twice with different rules.
+    """
+
+    tdoc_id: str
+    override: MainFileOverride | None = None
+    record: MainFileRecord | None = None
+
+    @property
+    def override_member(self) -> str | None:
+        """Manual override member path, if one is stored."""
+        return self.override.member_path if self.override is not None else None
+
+    def cached(self) -> CachedMainFile | None:
+        """Turn the stored classification into a reusable selection hint."""
+        if self.record is None:
+            return None
+        try:
+            source = MainFileSource(self.record.source)
+        except ValueError:
+            return None
+        try:
+            selector = MainFileSelector(self.record.selector) if self.record.selector else None
+        except ValueError:
+            selector = None
+        return CachedMainFile(
+            member_path=self.record.member_path,
+            source=source,
+            selector=selector,
+            confidence=self.record.confidence,
+        )
 
 
 async def set_main_file_override(tdoc_id: str, member_path: str, *, note: str | None = None) -> MainFileOverride:
@@ -102,13 +142,22 @@ async def list_main_file_records() -> list[MainFileRecord]:
     return sorted(rows, key=lambda row: row.tdoc_id)
 
 
+async def load_main_file_state(tdoc_id: str) -> MainFileStoredState:
+    """Load the override and stored classification of one TDoc in one place."""
+    override = await get_main_file_override(tdoc_id)
+    record = await get_main_file_record(tdoc_id)
+    return MainFileStoredState(tdoc_id=tdoc_id, override=override, record=record)
+
+
 __all__ = [
+    "MainFileStoredState",
     "clear_main_file_override",
     "clear_main_file_record",
     "get_main_file_override",
     "get_main_file_record",
     "list_main_file_overrides",
     "list_main_file_records",
+    "load_main_file_state",
     "save_main_file_record",
     "set_main_file_override",
 ]
