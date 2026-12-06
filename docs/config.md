@@ -45,7 +45,8 @@ to highest precedence, so later entries override earlier ones:
 searched**, so a `3gpp-crawler.toml` in a repository's parent (or in `~`)
 applies even if you forgot it exists. Nearer parents win over farther ones.
 
-The six single-file locations are `.toml` only. The `conf.d` directories accept
+Every single-file location (each scope's `config.toml` and the six named
+project files) is `.toml` only. The `conf.d` directories accept
 `.toml`, `.yaml`, `.yml`, and `.json`, merged alphabetically inside their
 scope. An explicit `--config <file>` overrides the discovered files entirely.
 
