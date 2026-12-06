@@ -21,10 +21,10 @@ class TestBuildHierarchy:
 
         hierarchy = build_hierarchy()
 
-        assert hierarchy.project_dir == Path(".config") / "3gpp-crawler"
-        assert hierarchy.user_dir == Path(".config") / "3gpp-crawler"
+        assert hierarchy.project_dirs == (Path(".config") / "3gpp-crawler",)
+        assert hierarchy.user_dirs == (Path(".config") / "3gpp-crawler",)
         assert hierarchy.project_files == PROJECT_FILES
-        assert hierarchy.system_dir == Path("/etc") / "3gpp-crawler"
+        assert hierarchy.system_dirs == (Path("/etc") / "3gpp-crawler",)
 
 
 class TestDiscoverConfigPaths:

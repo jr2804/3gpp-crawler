@@ -44,8 +44,11 @@ to lowest-first, inserts the legacy `.config/.3gpp-crawler/conf.d` shim at its
 old rank, parses YAML/JSON itself (value-level `${VAR}` interpolation, unset
 left literal), and delegates TOML + merge to the library. `ConfigLoadError`
 lives in `config/errors.py` and is re-exported from `sources.py`. Do not add a
-second discovery/merge implementation. The dependency is a git pin because the
-required upstream fixes are unreleased, so `uv sync` builds it from source.
+second discovery/merge implementation. The dependency is PyPI
+`config-hierarchy>=2026.12.4` (wheels; no Rust toolchain needed). Keep the
+legacy `.config/.3gpp-crawler/conf.d` shim: the multi-directory API exists but
+ranks all `conf.d` fragments below every directory entry, which would invert
+the intended legacy order.
 
 **Provenance:** `config/resolution.py` builds the merged document while
 retaining the library's `Setting` provenance and `Location` list.

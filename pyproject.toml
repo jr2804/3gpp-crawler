@@ -36,7 +36,7 @@ dependencies = [
     "pydantic-settings>=2.16.2",
     "niquests>=3.21.3",
     "fastmcp>=4.1.8",
-    "config-hierarchy",
+    "config-hierarchy>=2026.12.4",
 ]
 
 [project.urls]
@@ -100,6 +100,3 @@ source = ["src"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tdoc_crawler"]
-
-[tool.uv.sources]
-config-hierarchy = { git = "https://github.com/jr2804/config-hierarchy", rev = "abf05470ce28a53135c2efd52986252d5b65d7d3" }
