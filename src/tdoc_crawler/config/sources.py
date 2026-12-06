@@ -10,20 +10,11 @@ Precedence (highest to lowest):
 3. Environment variables (TDC_*)
 4. Hard-coded defaults
 
-Discovery Order (lowest to highest precedence):
-- Global: ~/.config/3gpp-crawler/config.toml
-- Global conf.d: ~/.config/3gpp-crawler/conf.d/* (alphabetical)
-- Project-level (CWD relative):
-  - .config/3gpp-crawler/conf.d/*.toml
-  - .config/3gpp-crawler/config.toml
-  - .config/.3gpp-crawler/conf.d/*.toml (legacy drop-in shim)
-  - .config/.3gpp-crawler/config.toml
-  - .config/3gpp-crawler.toml
-  - .3gpp-crawler/config.toml
-  - 3gpp-crawler.toml
-  - .3gpp-crawler.toml
-  - 3gpp-crawler.local.toml
-  - .3gpp-crawler.local.toml (highest project precedence)
+Discovery Order (lowest to highest precedence): the system scope
+(``/etc/3gpp-crawler``), the user scope, ``.config/3gpp-crawler`` in every
+parent directory and in CWD, then the named project files. Within each scope
+the ``conf.d`` fragments rank below the directory entry. ``docs/config.md``
+holds the full ordered table.
 """
 
 from __future__ import annotations
@@ -47,34 +38,19 @@ from tdoc_crawler.utils.json_types import JSONScalar
 type ConfigValue = JSONScalar | date | datetime | time | Sequence[ConfigValue] | Mapping[str, ConfigValue]
 """A value that can appear in a configuration file (TOML, YAML or JSON)."""
 
-type ConfigSection = Mapping[str, ConfigValue]
-"""One configuration section (e.g. ``[http]``) with its keys and values."""
-
 type ConfigDocument = Mapping[str, ConfigValue]
 """A parsed configuration file: top-level keys mapped to their values."""
 
 
 _ENV_VAR_PATTERN = re.compile(r"\$(\$?)\{([^}]+)\}")
 
-_PROJECT_RANK: dict[tuple[str, ...], int] = {
-    (".config", "3gpp-crawler", "config.toml"): 2,
-    (".config", ".3gpp-crawler", "config.toml"): 4,
-    (".config", "3gpp-crawler.toml"): 5,
-    (".3gpp-crawler", "config.toml"): 6,
-    ("3gpp-crawler.toml",): 7,
-    (".3gpp-crawler.toml",): 8,
-    ("3gpp-crawler.local.toml",): 9,
-    (".3gpp-crawler.local.toml",): 10,
-}
-
 
 def discover_config_files(cwd: Path | None = None, home: Path | None = None) -> list[Path]:
     """Discover configuration files in precedence order (lowest first).
 
-    The hierarchy library resolves the canonical locations; the legacy
-    ``.config/.3gpp-crawler/conf.d`` drop-in directory is inserted at its old
-    rank between the canonical project directory and
-    ``.config/.3gpp-crawler/config.toml``. Missing files are skipped.
+    The hierarchy library owns the locations and their order; this wrapper
+    only flips the library's highest-first result into the lowest-first list
+    the loader expects. Missing files are skipped.
 
     Args:
         cwd: Working directory for project-level config search.
@@ -86,45 +62,7 @@ def discover_config_files(cwd: Path | None = None, home: Path | None = None) -> 
         List of Path objects in discovery order (lowest precedence first).
     """
     cwd_dir = Path(cwd) if cwd is not None else Path.cwd()
-    files = list(reversed(discover_config_paths(cwd=cwd_dir, home=home)))
-
-    legacy_dropins = _conf_d_files(cwd_dir / ".config" / ".3gpp-crawler" / "conf.d")
-    if legacy_dropins:
-        insert_at = _legacy_insert_index(files, cwd_dir)
-        files[insert_at:insert_at] = legacy_dropins
-
-    return files
-
-
-def _conf_d_files(directory: Path) -> list[Path]:
-    """Return alphabetically sorted config files from a conf.d directory."""
-    if not directory.is_dir():
-        return []
-    return [config_file for config_file in sorted(directory.iterdir()) if config_file.suffix.lower() in {".toml", ".yaml", ".yml", ".json"}]
-
-
-def _legacy_insert_index(files: list[Path], cwd_dir: Path) -> int:
-    """Return the slot for the legacy drop-in directory.
-
-    It ranks above the canonical project directory and below
-    ``.config/.3gpp-crawler/config.toml``.
-    """
-    for index, path in enumerate(files):
-        rank = _project_rank(path, cwd_dir)
-        if rank is not None and rank > 3:
-            return index
-    return len(files)
-
-
-def _project_rank(path: Path, cwd_dir: Path) -> int | None:
-    """Return the project precedence rank of a discovered path, if any."""
-    try:
-        parts = path.resolve().relative_to(cwd_dir.resolve()).parts
-    except ValueError:
-        return None
-    if parts[:3] == (".config", "3gpp-crawler", "conf.d"):
-        return 1
-    return _PROJECT_RANK.get(parts)
+    return list(reversed(discover_config_paths(cwd=cwd_dir, home=home)))
 
 
 def load_config_file(config_file: Path) -> ConfigDocument:
@@ -297,7 +235,6 @@ def merge_configs(configs: Sequence[ConfigDocument]) -> ConfigDocument:
 __all__ = [
     "ConfigDocument",
     "ConfigLoadError",
-    "ConfigSection",
     "ConfigValue",
     "discover_config_files",
     "load_config_file",

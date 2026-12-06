@@ -11,7 +11,7 @@ The 3gpp-crawler uses a composable configuration system with two complementary p
 
 Configuration can be provided via:
 
-- Config files (TOML, YAML, JSON)
+- Config files (TOML discovered automatically; YAML/JSON with `--config`)
 - Environment variables
 - CLI arguments
 
@@ -32,23 +32,21 @@ to highest precedence, so later entries override earlier ones:
 | 7 | …the same two entries for every parent directory, root first | project |
 | 8 | `.config/3gpp-crawler/conf.d/*` | project |
 | 9 | `.config/3gpp-crawler/config.toml` | project |
-| 10 | `.config/.3gpp-crawler/conf.d/*` (legacy drop-ins) | project |
-| 11 | `.config/.3gpp-crawler/config.toml` | project |
-| 12 | `.config/3gpp-crawler.toml` | project |
-| 13 | `.3gpp-crawler/config.toml` | project |
-| 14 | `3gpp-crawler.toml` | project |
-| 15 | `.3gpp-crawler.toml` | project |
-| 16 | `3gpp-crawler.local.toml` | project |
-| 17 | `.3gpp-crawler.local.toml` (highest project precedence) | project |
+| 10 | `.config/3gpp-crawler.toml` | project |
+| 11 | `.3gpp-crawler/config.toml` | project |
+| 12 | `3gpp-crawler.toml` | project |
+| 13 | `.3gpp-crawler.toml` | project |
+| 14 | `3gpp-crawler.local.toml` | project |
+| 15 | `.3gpp-crawler.local.toml` (highest project precedence) | project |
 
 `$XDG_CONFIG_HOME` falls back to `~/.config`. **Parent directories are
 searched**, so a `3gpp-crawler.toml` in a repository's parent (or in `~`)
 applies even if you forgot it exists. Nearer parents win over farther ones.
 
-Every single-file location (each scope's `config.toml` and the six named
-project files) is `.toml` only. The `conf.d` directories accept
-`.toml`, `.yaml`, `.yml`, and `.json`, merged alphabetically inside their
-scope. An explicit `--config <file>` overrides the discovered files entirely.
+Every discovered file is `.toml`, including `conf.d` fragments (merged
+alphabetically inside their scope). YAML and JSON are read only when passed
+explicitly, via `--config <file>` or `config validate --file`. An explicit
+`--config` overrides the discovered files entirely.
 
 Ordering within a scope is deliberate:
 
@@ -265,8 +263,8 @@ Generate a default configuration file:
 # Generate TOML config (default)
 3gpp-crawler config init 3gpp-crawler.toml
 
-# Generate YAML config
-3gpp-crawler config init 3gpp-crawler.yaml --format yaml
+# Generate YAML config (discovery is TOML-only; pass this file with --config)
+3gpp-crawler config init my-config.yaml --format yaml
 
 # Force overwrite existing
 3gpp-crawler config init 3gpp-crawler.toml --force
@@ -338,10 +336,10 @@ If you have an existing `.env` file, you can migrate to the new config file appr
 Config files override env vars (later files override earlier, see
 [Config File Discovery](#config-file-discovery)):
 
-1. `~/.config/3gpp-crawler/config.toml` and `~/.config/3gpp-crawler/conf.d/*`
-1. `.config/.3gpp-crawler/conf.d/*`, `.config/.3gpp-crawler/config.toml`,
-   `.config/3gpp-crawler.toml`
-1. `.3gpp-crawler/config.toml`, `.3gpp-crawler.toml`, `3gpp-crawler.toml`
+See the full ordered table under
+[Config File Discovery](#config-file-discovery). In short: the user scope and
+every parent-directory project scope apply first, then the CWD project
+directory, then the named project files.
 
 **CLI args always win** — `--cache-dir` overrides everything.
 

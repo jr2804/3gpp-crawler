@@ -24,31 +24,30 @@ over `config/hierarchy.py` in `config/sources.py`):
 1. System — `/etc/3gpp-crawler/` (`conf.d/*`, then `config.toml`)
 2. User — `$XDG_CONFIG_HOME/3gpp-crawler/` (falls back to `~/.config`)
 3. Project directory — `.config/3gpp-crawler/` in CWD and every parent,
-   nearest last; plus `.config/.3gpp-crawler/` legacy locations
+   nearest last
 4. Project files — `.config/3gpp-crawler.toml`, `.3gpp-crawler/config.toml`,
    `3gpp-crawler.toml`, `.3gpp-crawler.toml`, `3gpp-crawler.local.toml`,
    `.3gpp-crawler.local.toml` (highest)
 
 Hidden variants outrank their shared file, `.local` variants outrank non-local,
-and `conf.d` fragments rank below their scope's directory entry. Single-file
-locations are TOML only; `conf.d` also accepts YAML/JSON. Parent-directory
-search is active, so an ancestor `3gpp-crawler.toml` applies. `docs/config.md`
-owns the full ordered location table.
+and `conf.d` fragments rank below their scope's directory entry. Every
+discovered file is TOML; YAML/JSON are read only through an explicit
+`--config`/`config validate --file`. Parent-directory search is active, so an
+ancestor `3gpp-crawler.toml` applies. `docs/config.md` owns the full ordered
+location table.
 
 **config-hierarchy adapter:** `config/hierarchy.py` owns discovery, parsing,
 interpolation and merging — `PROJECT_DIR_NAME`, `PROJECT_FILES` (highest
 precedence first), `build_hierarchy()`, `discover_config_paths()`,
-`load_config(interpolate=..., strict=...)`, `merge_documents()`, `overlay()`
-and `translate_error()`. `sources.py` is a thin façade: it reverses discovery
-to lowest-first, inserts the legacy `.config/.3gpp-crawler/conf.d` shim at its
-old rank, parses YAML/JSON itself (value-level `${VAR}` interpolation, unset
-left literal), and delegates TOML + merge to the library. `ConfigLoadError`
-lives in `config/errors.py` and is re-exported from `sources.py`. Do not add a
-second discovery/merge implementation. The dependency is PyPI
-`config-hierarchy>=2026.12.4` (wheels; no Rust toolchain needed). Keep the
-legacy `.config/.3gpp-crawler/conf.d` shim: the multi-directory API exists but
-ranks all `conf.d` fragments below every directory entry, which would invert
-the intended legacy order.
+`load_config(interpolate=..., strict=...)` and `merge_documents()`.
+`sources.py` is a thin façade: it reverses discovery to lowest-first, parses
+YAML/JSON itself (value-level `${VAR}` interpolation, unset left literal), and
+delegates TOML + merge to the library. `ConfigLoadError` lives in
+`config/errors.py` and is re-exported from `sources.py`. Do not add a second
+discovery/merge implementation, and do not reintroduce the removed
+`.config/.3gpp-crawler` locations or any other compatibility shim. The
+dependency is PyPI `config-hierarchy>=2026.12.4` (wheels; no Rust toolchain
+needed).
 
 **Provenance:** `config/resolution.py` builds the merged document while
 retaining the library's `Setting` provenance and `Location` list.

@@ -15,7 +15,6 @@ from tdoc_crawler.config.hierarchy import (
     build_hierarchy,
     discover_config_paths,
     load_config,
-    overlay,
 )
 from tdoc_crawler.config.resolution import (
     ConfigFileProblem,
@@ -65,7 +64,6 @@ __all__ = [
     "load_config",
     "load_config_file",
     "merge_configs",
-    "overlay",
     "resolve_cache_manager",
     "resolve_config",
 ]

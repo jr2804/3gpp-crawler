@@ -10,9 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from config_hierarchy import ConfigFile, Hierarchy, HierarchyError, MergedConfig, Overlay, load
-
-from tdoc_crawler.config.errors import ConfigLoadError
+from config_hierarchy import ConfigFile, Hierarchy, MergedConfig, load
 
 PROJECT_DIR_NAME = "3gpp-crawler"
 """Application name used for every scope of the hierarchy."""
@@ -21,7 +19,6 @@ PROJECT_FILES = (
     "3gpp-crawler.toml",
     ".3gpp-crawler/config.toml",
     ".config/3gpp-crawler.toml",
-    ".config/.3gpp-crawler/config.toml",
 )
 """Project config files, highest precedence first."""
 
@@ -31,8 +28,7 @@ def build_hierarchy() -> Hierarchy:
 
     The project files are listed highest precedence first because
     ``config-hierarchy`` resolves the first entry as the winner. The order
-    reproduces the legacy locations and keeps every file's local variants in
-    its own group.
+    keeps every file's local variants in its own group.
 
     Returns:
         The hierarchy for the 3GPP crawler project.
@@ -96,34 +92,6 @@ def merge_documents(configs: Sequence[Mapping[str, object]]) -> dict[str, object
     return dict(MergedConfig(files=files).overlay().data)
 
 
-def overlay(config: MergedConfig) -> Overlay:
-    """Deep-merge loaded configuration files and record their provenance.
-
-    Args:
-        config: Files returned by :func:`load_config`.
-
-    Returns:
-        The merged document and the origin of every value.
-    """
-    return config.overlay()
-
-
-def translate_error(exc: HierarchyError, *, path: Path | None = None) -> ConfigLoadError:
-    """Convert a library error into the project's configuration error.
-
-    Args:
-        exc: Error raised while discovering or loading configuration.
-        path: File to report when the error does not carry one itself.
-
-    Returns:
-        The equivalent :class:`ConfigLoadError`.
-    """
-    failing_path = path or getattr(exc, "path", None)
-    if failing_path is None:
-        failing_path = Path("<config>")
-    return ConfigLoadError(failing_path, str(exc))
-
-
 __all__ = [
     "PROJECT_DIR_NAME",
     "PROJECT_FILES",
@@ -131,6 +99,4 @@ __all__ = [
     "discover_config_paths",
     "load_config",
     "merge_documents",
-    "overlay",
-    "translate_error",
 ]

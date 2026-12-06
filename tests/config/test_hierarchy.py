@@ -5,11 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from config_hierarchy import HierarchyError, UnsupportedFormatError
 
-from tdoc_crawler.config import build_hierarchy, discover_config_paths, load_config, overlay
-from tdoc_crawler.config.hierarchy import PROJECT_FILES, translate_error
-from tdoc_crawler.config.sources import ConfigLoadError
+from tdoc_crawler.config import build_hierarchy, discover_config_paths, load_config
+from tdoc_crawler.config.hierarchy import PROJECT_FILES
 
 
 class TestBuildHierarchy:
@@ -51,32 +49,8 @@ class TestDiscoverConfigPaths:
         assert paths.index(project_config) < paths.index(user_config)
 
 
-class TestErrorTranslation:
-    """Test conversion of library errors."""
-
-    def test_uses_the_path_the_error_carries(self, tmp_path: Path) -> None:
-        """A typed error reports its own file."""
-        bad_file = tmp_path / "bad.yaml"
-        error = UnsupportedFormatError("unsupported format", extension=".yaml", path=bad_file)
-
-        translated = translate_error(error)
-
-        assert isinstance(translated, ConfigLoadError)
-        assert translated.config_file == bad_file
-        assert "unsupported format" in translated.reason
-
-    def test_falls_back_to_an_explicit_path(self, tmp_path: Path) -> None:
-        """A generic error uses the supplied file."""
-        config_file = tmp_path / "config.toml"
-
-        translated = translate_error(HierarchyError("cannot read"), path=config_file)
-
-        assert translated.config_file == config_file
-        assert translated.reason == "cannot read"
-
-
-class TestLoadAndOverlay:
-    """Test the loading and merging wrappers."""
+class TestLoadConfig:
+    """Test the loading wrapper."""
 
     def test_prefers_the_first_file(self, tmp_path: Path) -> None:
         """The closest file wins and lower files still contribute new keys."""
@@ -85,6 +59,6 @@ class TestLoadAndOverlay:
         high.write_text("[http]\ntimeout = 5\n")
         low.write_text("[http]\ntimeout = 9\ncache_ttl = 60\n")
 
-        merged = overlay(load_config([high, low]))
+        merged = load_config([high, low]).overlay()
 
         assert merged.data["http"] == {"timeout": 5, "cache_ttl": 60}

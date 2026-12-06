@@ -92,37 +92,20 @@ class TestDiscoverConfigFiles:
             with contextlib.suppress(OSError):
                 conf_d.rmdir()
 
-    def test_finds_yaml_and_json_in_conf_d(self, tmp_path: Path) -> None:
-        """Finds .yaml, .yml, and .json files in conf.d directories."""
-        # Create conf.d with various config file types
-        # Note: discovery uses .config/.3gpp-crawler/conf.d (with extra .3gpp-crawler)
-        conf_d = tmp_path / ".config" / ".3gpp-crawler" / "conf.d"
+    def test_conf_d_discovers_only_toml(self, tmp_path: Path) -> None:
+        """Discovery is TOML-only; YAML/JSON need an explicit file."""
+        conf_d = tmp_path / ".config" / "3gpp-crawler" / "conf.d"
         conf_d.mkdir(parents=True)
 
         (conf_d / "config.yaml").write_text("key: value")
         (conf_d / "settings.yml").write_text("setting: true")
         (conf_d / "config.json").write_text('{"key": "value"}')
+        toml_file = conf_d / "00-base.toml"
+        toml_file.write_text("key = 'value'")
 
         files = discover_config_files(cwd=tmp_path)
 
-        assert any(f.name == "config.yaml" for f in files)
-        assert any(f.name == "settings.yml" for f in files)
-        assert any(f.name == "config.json" for f in files)
-
-    def test_legacy_drop_in_ranks_between_canonical_dir_and_legacy_entry(self, tmp_path: Path) -> None:
-        """Legacy .config/.3gpp-crawler/conf.d ranks above the canonical project dir."""
-        canonical = tmp_path / ".config" / "3gpp-crawler" / "config.toml"
-        canonical.parent.mkdir(parents=True)
-        canonical.write_text("[canonical]\nvalue = 0")
-        legacy_dropin = tmp_path / ".config" / ".3gpp-crawler" / "conf.d" / "a.toml"
-        legacy_dropin.parent.mkdir(parents=True)
-        legacy_dropin.write_text("[legacy]\nvalue = 1")
-        legacy_entry = tmp_path / ".config" / ".3gpp-crawler" / "config.toml"
-        legacy_entry.write_text("[legacy]\nvalue = 2")
-
-        files = discover_config_files(cwd=tmp_path)
-
-        assert files.index(canonical) < files.index(legacy_dropin) < files.index(legacy_entry)
+        assert files == [toml_file]
 
     def test_resolves_every_location_in_precedence_order(self, tmp_path: Path) -> None:
         """Every known location is discovered, lowest precedence first."""
@@ -132,8 +115,6 @@ class TestDiscoverConfigFiles:
             home / ".config" / "3gpp-crawler" / "config.toml",
             tmp_path / ".config" / "3gpp-crawler" / "conf.d" / "00-project.toml",
             tmp_path / ".config" / "3gpp-crawler" / "config.toml",
-            tmp_path / ".config" / ".3gpp-crawler" / "conf.d" / "00-legacy.toml",
-            tmp_path / ".config" / ".3gpp-crawler" / "config.toml",
             tmp_path / ".config" / "3gpp-crawler.toml",
             tmp_path / ".3gpp-crawler" / "config.toml",
             tmp_path / "3gpp-crawler.toml",
