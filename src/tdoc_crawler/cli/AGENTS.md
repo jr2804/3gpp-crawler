@@ -34,7 +34,7 @@ CLI-only code conventions for the `tdoc_crawler` CLI.
 | `tdoc_app.py` | `tdoc-crawler` entry point: crawl, refresh, query, open, stats, checkout; mounts `main-file` |
 | `main_file_app.py` | `tdoc main-file` group: `set`, `clear`, `show`, `list`, `reclassify` — manual overrides plus bulk re-classification of checked-out TDocs (`tdocs/operations/reclassify.py`); `print_main_file_state()` / `MAIN_FILE_TABLE_COLUMNS` are the shared row builder reused by `tdoc open` — never duplicate the show row in another command |
 | `spec_app.py` | `spec-crawler` entry point: crawl, query, checkout, open |
-| `config_app.py` | `config init`, `show`, `validate`, `docs` |
+| `config_app.py` | `config init`, `show` (+`--sources` provenance), `doctor` (searched locations / per-file parse problems, `--json`), `validate` (TOML/YAML/JSON), `docs` |
 | `tag_app.py` | `tag add`, `remove`, `list` |
 | `database_app.py` | `database` (alias `db`): `clear-tdocs`, `clear-specs`, `clear-meetings`, `clear-all`, `export-tags`, `import-tags`; owns all destructive DB operations. Clears touch database rows only — `--purge-checkouts` is the sole opt-in that deletes downloaded files |
 | `cache_app.py` | `cache` group: `prune` — deletes expired HTTP-cache rows, evicts to `http.cache_max_bytes`, and VACUUMs the SQLite file. Owns HTTP-cache maintenance CLI; core logic in `http_client/cache_maintenance.py` |

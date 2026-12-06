@@ -42,6 +42,14 @@ lives in `config/errors.py` and is re-exported from `sources.py`. Do not add a
 second discovery/merge implementation. The dependency is a git pin because the
 required upstream fixes are unreleased, so `uv sync` builds it from source.
 
+**Provenance:** `config/resolution.py` builds the merged document while
+retaining the library's `Setting` provenance and `Location` list.
+`ThreeGPPConfig.resolve(...)` returns `ResolvedConfig` (`config`, `settings`,
+`locations`, `used_files`, `problems`) and backs `config show --sources` and
+`config doctor`. Unlike `from_settings()`, it collects per-file parse failures
+instead of aborting on the first one. Keep `from_settings()` as the plain-model
+entry point for library callers.
+
 **Precedence:** CLI args > Config file > Env vars > Defaults
 
 **Env var prefixes:** `TDC_*`, `TDC_EOL_*`, `TDC_CRAWL_*`, `TDC_CHECKOUT_*`,
@@ -108,4 +116,7 @@ manager = resolve_cache_manager()
 ```bash
 3gpp-crawler config init 3gpp-crawler.toml
 3gpp-crawler config show
+3gpp-crawler config show --sources   # key, value, winning file, overridden values
+3gpp-crawler config doctor [--json]  # searched locations, used files, parse problems
+3gpp-crawler config validate --file config.yaml  # TOML/YAML/JSON
 ```

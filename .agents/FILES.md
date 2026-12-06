@@ -17,6 +17,7 @@ Kept compact — agents hallucinate less when they know where definitions live.
 | Config settings | `src/tdoc_crawler/config/settings.py` | `ThreeGPPConfig` (alias `TDocCrawlerConfig`), `PathConfig`, `HttpConfig`, `CredentialsConfig`, `CrawlConfig` |
 | Config hierarchy | `src/tdoc_crawler/config/hierarchy.py` | `PROJECT_DIR_NAME`, `PROJECT_FILES`, `build_hierarchy()`, `discover_config_paths()`, `load_config()`, `merge_documents()`, `overlay()`, `translate_error()` |
 | Config errors | `src/tdoc_crawler/config/errors.py` | `ConfigLoadError` (re-exported from `config/sources.py`) |
+| Config provenance | `src/tdoc_crawler/config/resolution.py` | `ResolvedConfig`, `ConfigFileProblem`, `resolve_config()`; backs `config show --sources` and `config doctor` |
 | Env vars | `.env.example` | `TDC_*`, `HTTP_CACHE_*`, `TDC_EOL_*`, `TDC_CRAWL_*` |
 | Domain constants | `src/tdoc_crawler/constants/` | `patterns.py` (regexes), `urls.py` |
 | Domain enums | `src/tdoc_crawler/models/base.py` | StrEnum: `TDocStatus`, `SourceKind`, `TagKind`, `OutputFormat`, `SortOrder` |

@@ -17,6 +17,11 @@ from tdoc_crawler.config.hierarchy import (
     load_config,
     overlay,
 )
+from tdoc_crawler.config.resolution import (
+    ConfigFileProblem,
+    ResolvedConfig,
+    resolve_config,
+)
 from tdoc_crawler.config.settings import (
     CheckoutConfig,
     CrawlConfig,
@@ -45,12 +50,14 @@ __all__ = [
     "CheckoutConfig",
     # Config sources
     "ConfigEnvVar",
+    "ConfigFileProblem",
     "ConfigLoadError",
     "CrawlConfig",
     "CredentialsConfig",
     "ExtractConfig",
     "HttpConfig",
     "PathConfig",
+    "ResolvedConfig",
     "ThreeGPPConfig",
     "build_hierarchy",
     "discover_config_files",
@@ -60,4 +67,5 @@ __all__ = [
     "merge_configs",
     "overlay",
     "resolve_cache_manager",
+    "resolve_config",
 ]

@@ -18,6 +18,7 @@ from pydantic import AliasChoices, BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tdoc_crawler.config.env_vars import ConfigEnvVar
+from tdoc_crawler.config.resolution import ResolvedConfig, resolve_config
 from tdoc_crawler.config.sources import discover_config_files, load_config_file, merge_configs
 from tdoc_crawler.models.main_files import MainFileSelector
 
@@ -380,6 +381,30 @@ class ThreeGPPConfig(BaseSettings):
             merged = merge_configs(configs)
 
         return cls.model_validate(merged)
+
+    @classmethod
+    def resolve(
+        cls,
+        config_file: Path | str | None = None,
+        cwd: Path | str | None = None,
+        home: Path | str | None = None,
+    ) -> ResolvedConfig[ThreeGPPConfig]:
+        """Resolve configuration while keeping the provenance of every value.
+
+        This is :meth:`from_settings` plus the source information used by
+        ``config show --sources`` and ``config doctor``. Use
+        :meth:`from_settings` when only the validated model is needed.
+
+        Args:
+            config_file: Explicit path to a config file. If provided, only this
+                file is loaded (no discovery).
+            cwd: Working directory for project-level config discovery.
+            home: Home directory for the global scope.
+
+        Returns:
+            The validated configuration with its settings and locations.
+        """
+        return resolve_config(cls, config_file=config_file, cwd=cwd, home=home)
 
 
 # Backward-compatible alias — remove after all consumers are updated

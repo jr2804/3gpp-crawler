@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import tomllib
+import json
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -17,7 +17,9 @@ from rich.table import Table
 from tdoc_crawler.cli._shared import GlobSafeTyper
 from tdoc_crawler.cli.constants import HELP_PANEL_CONFIG, SECTION_DESCRIPTIONS
 from tdoc_crawler.config.export import ConfigExporter, ConfigFormat
+from tdoc_crawler.config.resolution import ResolvedConfig
 from tdoc_crawler.config.settings import ThreeGPPConfig
+from tdoc_crawler.config.sources import ConfigLoadError, load_config_file
 
 console = Console()
 
@@ -36,6 +38,14 @@ ConfigInitForceOption = Annotated[
 ConfigOutputOption = Annotated[
     ConfigFormat,
     typer.Option("--output", "-o", help="Output format (toml, yaml, json)"),
+]
+ConfigShowSourcesOption = Annotated[
+    bool,
+    typer.Option("--sources", help="Show the file each setting came from"),
+]
+ConfigDoctorJsonOption = Annotated[
+    bool,
+    typer.Option("--json", help="Emit machine-readable JSON"),
 ]
 ConfigValidateFileOption = Annotated[
     Path | None,
@@ -73,9 +83,115 @@ def config_init(
 @config_app.command("show", rich_help_panel=HELP_PANEL_CONFIG)
 def config_show(
     output: ConfigOutputOption = ConfigFormat.TOML,
+    sources: ConfigShowSourcesOption = False,
 ) -> None:
-    """Display current configuration (stdout)."""
+    """Display current configuration (stdout).
+
+    With ``--sources``, print a provenance table instead of the exported
+    file: every setting, its winning value, the file that supplied it, and
+    any values it overrode.
+    """
+    if sources:
+        _print_sources(ThreeGPPConfig.resolve())
+        return
     typer.echo(ConfigExporter(ThreeGPPConfig.from_settings()).export(output))
+
+
+def _print_sources(resolved: ResolvedConfig[ThreeGPPConfig]) -> None:
+    """Print the origin of every resolved setting."""
+    _print_settings(resolved, "Configuration sources")
+
+
+@config_app.command("doctor", rich_help_panel=HELP_PANEL_CONFIG)
+def config_doctor(json_output: ConfigDoctorJsonOption = False) -> None:
+    """Explain configuration discovery and report broken files.
+
+    Lists every searched location, which files were used, the settings each
+    file supplied, and any file that could not be parsed. Exits 1 when a
+    discovered file is unreadable or invalid, 0 otherwise.
+    """
+    resolved = ThreeGPPConfig.resolve()
+
+    if json_output:
+        typer.echo(json.dumps(_doctor_payload(resolved), default=str, indent=2))
+    else:
+        _print_doctor_report(resolved)
+
+    if resolved.problems:
+        raise typer.Exit(1)
+
+
+def _doctor_payload(resolved: ResolvedConfig[ThreeGPPConfig]) -> dict[str, object]:
+    """Build the machine-readable doctor report."""
+    return {
+        "locations": [
+            {
+                "path": str(location.path),
+                "scope": location.scope,
+                "local": location.local,
+                "dropin": location.dropin,
+                "exists": location.path.exists(),
+                "used": location.path in resolved.used_files,
+            }
+            for location in resolved.locations
+        ],
+        "problems": [{"path": str(problem.path), "reason": problem.reason} for problem in resolved.problems],
+        "settings": [
+            {
+                "key": setting.key,
+                "value": setting.value,
+                "file": str(setting.path),
+                "overridden": [{"value": loser.value, "file": str(loser.path)} for loser in setting.overridden],
+            }
+            for setting in sorted(resolved.settings, key=lambda item: item.key)
+        ],
+    }
+
+
+def _print_doctor_report(resolved: ResolvedConfig[ThreeGPPConfig]) -> None:
+    """Print the human-readable doctor report."""
+    rprint("[bold]Searched locations[/bold]")
+    for location in resolved.locations:
+        marker = "[green]✓[/green]" if location.path.exists() else "[dim]·[/dim]"
+        used = " [cyan](used)[/cyan]" if location.path in resolved.used_files else ""
+        kind = location.scope
+        if location.local:
+            kind += ", local"
+        if location.dropin:
+            kind += ", drop-in"
+        rprint(f"  {marker} {location.path} [dim]({kind})[/dim]{used}")
+
+    rprint()
+    if resolved.problems:
+        rprint("[red]Problems:[/red]")
+        for problem in resolved.problems:
+            rprint(f"  • {problem.path}: {problem.reason}")
+    else:
+        rprint("[green]✓ All discovered config files parsed[/green]")
+
+    rprint()
+    _print_settings(resolved, "Supplied settings")
+
+
+def _print_settings(resolved: ResolvedConfig[ThreeGPPConfig], title: str) -> None:
+    """Print every setting with its winning file and overridden values."""
+    if not resolved.settings:
+        rprint("[dim]No configuration settings were supplied by config files.[/dim]")
+        return
+
+    console.print(f"[bold]{title}[/bold]", soft_wrap=True)
+    for setting in sorted(resolved.settings, key=lambda item: item.key):
+        console.print(f"  [cyan]{setting.key}[/cyan] = {_format_setting_value(setting.value)}", soft_wrap=True)
+        console.print(f"      [dim]from {setting.path}[/dim]", soft_wrap=True)
+        for loser in setting.overridden:
+            console.print(f"      [dim]overridden: {_format_setting_value(loser.value)} from {loser.path}[/dim]", soft_wrap=True)
+
+
+def _format_setting_value(value: object) -> str:
+    """Render a configuration value for a table or JSON payload."""
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, default=str, sort_keys=True)
+    return str(value)
 
 
 @config_app.command("validate", rich_help_panel=HELP_PANEL_CONFIG)
@@ -171,16 +287,13 @@ def _validate_from_file(file: Path) -> ThreeGPPConfig:
         rprint(f"[red]Error: File not found:[/red] {file}")
         raise typer.Exit(1)
 
-    # Syntax check via tomllib
+    # Syntax check through the same loader used by discovery, so TOML,
+    # YAML and JSON files are all accepted.
     try:
-        with file.open("rb") as f:
-            tomllib.load(f)
-    except tomllib.TOMLDecodeError as e:
+        load_config_file(file)
+    except ConfigLoadError as e:
         rprint(f"[red]Syntax error in {file}:[/red]")
         rprint(f"  {e}")
-        raise typer.Exit(1)
-    except Exception as e:
-        rprint(f"[red]Error reading {file}:[/red] {e}")
         raise typer.Exit(1)
 
     # Load and validate

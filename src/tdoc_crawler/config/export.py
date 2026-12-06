@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from enum import StrEnum
+from enum import Enum, StrEnum
 from pathlib import Path
 
 import yaml
@@ -151,8 +151,8 @@ class ConfigExporter:
             "",
         ]
 
-        config_data = self.config.model_dump()
-        yaml_str = yaml.dump(config_data, default_flow_style=False, sort_keys=False)
+        config_data = self._resolve_paths_for_json(self.config.model_dump())
+        yaml_str = yaml.safe_dump(config_data, default_flow_style=False, sort_keys=False)
 
         # Add comment for each top-level section
         sections_with_comments = {
@@ -202,6 +202,8 @@ class ConfigExporter:
         """Convert a single configuration value into a JSON value."""
         if isinstance(value, Path):
             return str(value)
+        if isinstance(value, Enum):
+            return self._to_json_value(value.value)
         if isinstance(value, dict):
             return {key: self._to_json_value(item) for key, item in value.items()}
         if isinstance(value, list):
