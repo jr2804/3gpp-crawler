@@ -23,6 +23,14 @@ config.crawl.workers  # Concurrent workers
 1. Global: `~/.config/3gpp-crawler/config.toml`, then `~/.config/3gpp-crawler/conf.d/*.toml` (alphabetical)
 1. Project (CWD): `.config/.3gpp-crawler/conf.d/*.toml`, `.config/.3gpp-crawler/config.toml`, `.config/3gpp-crawler.toml`, `.3gpp-crawler/config.toml`, `.3gpp-crawler.toml`, `3gpp-crawler.toml` (highest project precedence)
 
+**config-hierarchy adapter:** `config/hierarchy.py` owns the future
+discovery/merge wiring — `PROJECT_DIR_NAME`, `PROJECT_FILES` (highest
+precedence first), `build_hierarchy()`, `discover_config_paths()`,
+`load_config()`, `overlay()` and `translate_error()`. `sources.py` is still the
+live path; route new work through the adapter and do not add a second
+discovery or merge implementation. The dependency is a git pin because the
+required upstream fixes are unreleased, so `uv sync` builds it from source.
+
 **Precedence:** CLI args > Config file > Env vars > Defaults
 
 **Env var prefixes:** `TDC_*`, `TDC_EOL_*`, `TDC_CRAWL_*`, `TDC_CHECKOUT_*`,

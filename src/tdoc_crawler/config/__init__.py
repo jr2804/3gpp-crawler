@@ -11,6 +11,12 @@ from tdoc_crawler.config.cache_manager import (
     resolve_cache_manager,
 )
 from tdoc_crawler.config.env_vars import TOML_PATH_TO_ENV_VAR, ConfigEnvVar
+from tdoc_crawler.config.hierarchy import (
+    build_hierarchy,
+    discover_config_paths,
+    load_config,
+    overlay,
+)
 from tdoc_crawler.config.settings import (
     CheckoutConfig,
     CrawlConfig,
@@ -46,8 +52,12 @@ __all__ = [
     "HttpConfig",
     "PathConfig",
     "ThreeGPPConfig",
+    "build_hierarchy",
     "discover_config_files",
+    "discover_config_paths",
+    "load_config",
     "load_config_file",
     "merge_configs",
+    "overlay",
     "resolve_cache_manager",
 ]

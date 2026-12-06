@@ -26,6 +26,11 @@ If this file grows past its size budget, split detail into
 | `bd` / beads | Issue tracking | Task lifecycle, dependencies, session persistence; embedded Dolt store synced to private forge repo `3gpp-crawler-beads` via `bd sync` — needs auth helper: `mise exec -- env GIT_ASKPASS=/tmp/opencode/forge_askpass.sh GIT_TERMINAL_PROMPT=0 bd sync` (askpass answers `oauth2`/`$GITLAB_TOKEN`; recreate it if missing) |
 | `glab` | GitLab (forge.3gpp.org) | Forge mirror admin (tokens, mirror checks); primary repo is GitHub |
 | `gh` | GitHub (github.com/jr2804/3gpp-crawler) | Primary repo, releases, Pages, secrets (`FORGE_MIRROR_TOKEN`) |
+| `cargo` / Rust | `uv sync` builds | `config-hierarchy` is a git-pinned source build; mise's `cargo` shim fails unless rust is active, so prepend `/home/t3code/.cargo/bin` to `PATH` for `uv add`/`uv sync` |
+
+After the workspace move, `.venv` console scripts keep the old shebang; run
+test and CLI tools as `uv run python -m pytest` / `uv run python -m ...`
+instead of the script name.
 
 ## MCP servers
 

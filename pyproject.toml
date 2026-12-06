@@ -1,6 +1,6 @@
 [project]
 name = "3gpp-crawler"
-version = "2026.11.25"
+version = "2026.12.1"
 description = "Crawl 3GPP FTP server, cache all(!) 3GPP document data, return structured JSON/YAML for each document - all via CLI."
 authors = [{ name = "Jan Reimes", email = "jan.reimes@head-acoustics.com" }]
 readme = "README.md"
@@ -36,6 +36,7 @@ dependencies = [
     "pydantic-settings>=2.16.2",
     "niquests>=3.21.3",
     "fastmcp>=4.1.8",
+    "config-hierarchy",
 ]
 
 [project.urls]
@@ -101,3 +102,4 @@ source = ["src"]
 packages = ["src/tdoc_crawler"]
 
 [tool.uv.sources]
+config-hierarchy = { git = "https://github.com/jr2804/config-hierarchy", rev = "abf05470ce28a53135c2efd52986252d5b65d7d3" }
