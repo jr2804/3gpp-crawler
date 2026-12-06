@@ -17,22 +17,84 @@ Configuration can be provided via:
 
 ### Config File Discovery
 
-Config files are discovered in this order (later files override earlier):
+Configuration is layered across four scopes: **system**, **user**,
+**project directory**, and **project file**. The layers are applied from lowest
+to highest precedence, so later entries override earlier ones:
 
-1. Global: `~/.config/3gpp-crawler/config.toml`
-1. Global `conf.d`: `~/.config/3gpp-crawler/conf.d/*` (alphabetically)
-1. Project `conf.d`: `.config/.3gpp-crawler/conf.d/*` (alphabetically)
-1. `.config/.3gpp-crawler/config.toml`
-1. `.config/3gpp-crawler.toml`
-1. `.3gpp-crawler/config.toml`
-1. `.3gpp-crawler.toml`
-1. `3gpp-crawler.toml` (highest project precedence)
+| # | Location | Scope |
+|---|----------|-------|
+| 1 | `/etc/3gpp-crawler/conf.d/*` (alphabetically) | system |
+| 2 | `/etc/3gpp-crawler/config.toml` | system |
+| 3 | `$XDG_CONFIG_HOME/3gpp-crawler/conf.d/*` | user |
+| 4 | `$XDG_CONFIG_HOME/3gpp-crawler/config.toml` | user |
+| 5 | `<parent>/.config/3gpp-crawler/conf.d/*` | project |
+| 6 | `<parent>/.config/3gpp-crawler/config.toml` | project |
+| 7 | …the same two entries for every parent directory, root first | project |
+| 8 | `.config/3gpp-crawler/conf.d/*` | project |
+| 9 | `.config/3gpp-crawler/config.toml` | project |
+| 10 | `.config/.3gpp-crawler/conf.d/*` (legacy drop-ins) | project |
+| 11 | `.config/.3gpp-crawler/config.toml` | project |
+| 12 | `.config/3gpp-crawler.toml` | project |
+| 13 | `.3gpp-crawler/config.toml` | project |
+| 14 | `3gpp-crawler.toml` | project |
+| 15 | `.3gpp-crawler.toml` | project |
+| 16 | `3gpp-crawler.local.toml` | project |
+| 17 | `.3gpp-crawler.local.toml` (highest project precedence) | project |
 
-Every location accepts `.toml`, `.yaml`, `.yml`, and `.json`; `conf.d`
-directories take all four in alphabetical order. An explicit `--config` file
-overrides the discovered files entirely.
+`$XDG_CONFIG_HOME` falls back to `~/.config`. **Parent directories are
+searched**, so a `3gpp-crawler.toml` in a repository's parent (or in `~`)
+applies even if you forgot it exists. Nearer parents win over farther ones.
+
+The six single-file locations are `.toml` only. The `conf.d` directories accept
+`.toml`, `.yaml`, `.yml`, and `.json`, merged alphabetically inside their
+scope. An explicit `--config <file>` overrides the discovered files entirely.
+
+Ordering within a scope is deliberate:
+
+- A hidden variant (`.3gpp-crawler.toml`) outranks its shared file
+  (`3gpp-crawler.toml`).
+- A local variant (`*.local.toml`) outranks the non-local file of the same
+  name.
+- `conf.d` fragments rank *below* the directory entry of their scope.
+- Named project files outrank `.config/3gpp-crawler/config.toml`, so
+  `3gpp-crawler.toml` in the repository root is the highest shared project
+  file (only the hidden and local variants above it win).
 
 **Precedence:** CLI args > Config file > Environment variables > Defaults
+
+#### Variable interpolation
+
+String values may reference environment variables:
+
+```toml
+[checkout]
+systemone_api_key = "${TYPESAFE_API_KEY}"
+systemone_base_url = "${TYPESAFE_BASE_URL:-https://api.typesafe.ai}"
+```
+
+- `${VAR}` is replaced by the variable's value.
+- `${VAR:-default}` uses `default` when `VAR` is unset or empty.
+- `$${VAR}` is a literal `${VAR}`.
+- An unresolved `${VAR}` without a default is left as-is (validation may then
+  reject it).
+
+Interpolation happens on **values**, not on the raw file text: a placeholder
+must be inside a quoted TOML/YAML/JSON string. The interpolated value is always
+a string; pydantic coerces it to the field's type (for example an `int`).
+
+#### Inspecting discovery
+
+```bash
+# Where did each effective setting come from?
+3gpp-crawler config show --sources
+
+# Which locations were searched, which files were used, and what failed to parse?
+3gpp-crawler config doctor
+3gpp-crawler config doctor --json
+```
+
+`config doctor` exits 1 when any discovered file cannot be read or parsed, so it
+is suitable for CI checks.
 
 ### Global Configuration
 

@@ -108,14 +108,15 @@ config.credentials.username  # Portal username
 config.crawl.workers       # Concurrent crawl workers
 ```
 
-**Config file discovery order** (later overrides earlier):
-
-1. Global: `~/.config/3gpp-crawler/config.toml`, then `~/.config/3gpp-crawler/conf.d/*`
-1. Project: `.config/.3gpp-crawler/conf.d/*`, `.config/.3gpp-crawler/config.toml`, `.config/3gpp-crawler.toml`, `.3gpp-crawler/config.toml`, `.3gpp-crawler.toml`, `3gpp-crawler.toml`
+**Config file discovery** layers system, user, project-directory and project-file
+scopes, including parent-directory search and `.local` variants. See
+[Configuration — Config File Discovery](config.md#config-file-discovery) for the
+full ordered location list and precedence rules.
 
 **Precedence:** CLI args > Config file > Environment variables > Defaults
 
-**Supported formats:** TOML (primary), YAML, JSON — accepted at every location.
+**Supported formats:** TOML for single-file locations; `conf.d` directories also
+accept YAML and JSON.
 
 **Environment variable prefixes:**
 

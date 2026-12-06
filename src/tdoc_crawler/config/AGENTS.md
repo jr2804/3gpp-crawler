@@ -18,17 +18,22 @@ config.credentials.username  # Portal credentials
 config.crawl.workers  # Concurrent workers
 ```
 
-**Config discovery** (later overrides earlier; implemented as a façade over
-`config/hierarchy.py` in `config/sources.py`):
+**Config discovery** (lowest to highest precedence; implemented as a façade
+over `config/hierarchy.py` in `config/sources.py`):
 
-1. Global: `~/.config/3gpp-crawler/conf.d/*.toml` (alphabetical), then
-   `~/.config/3gpp-crawler/config.toml`
-2. Project (CWD), lowest to highest: `.config/3gpp-crawler/conf.d/*.toml`,
-   `.config/3gpp-crawler/config.toml`, `.config/.3gpp-crawler/conf.d/*.toml`
-   (legacy shim), `.config/.3gpp-crawler/config.toml`,
-   `.config/3gpp-crawler.toml`, `.3gpp-crawler/config.toml`,
+1. System — `/etc/3gpp-crawler/` (`conf.d/*`, then `config.toml`)
+2. User — `$XDG_CONFIG_HOME/3gpp-crawler/` (falls back to `~/.config`)
+3. Project directory — `.config/3gpp-crawler/` in CWD and every parent,
+   nearest last; plus `.config/.3gpp-crawler/` legacy locations
+4. Project files — `.config/3gpp-crawler.toml`, `.3gpp-crawler/config.toml`,
    `3gpp-crawler.toml`, `.3gpp-crawler.toml`, `3gpp-crawler.local.toml`,
    `.3gpp-crawler.local.toml` (highest)
+
+Hidden variants outrank their shared file, `.local` variants outrank non-local,
+and `conf.d` fragments rank below their scope's directory entry. Single-file
+locations are TOML only; `conf.d` also accepts YAML/JSON. Parent-directory
+search is active, so an ancestor `3gpp-crawler.toml` applies. `docs/config.md`
+owns the full ordered location table.
 
 **config-hierarchy adapter:** `config/hierarchy.py` owns discovery, parsing,
 interpolation and merging — `PROJECT_DIR_NAME`, `PROJECT_FILES` (highest

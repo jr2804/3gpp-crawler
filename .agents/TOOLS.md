@@ -27,6 +27,7 @@ If this file grows past its size budget, split detail into
 | `glab` | GitLab (forge.3gpp.org) | Forge mirror admin (tokens, mirror checks); primary repo is GitHub |
 | `gh` | GitHub (github.com/jr2804/3gpp-crawler) | Primary repo, releases, Pages, secrets (`FORGE_MIRROR_TOKEN`) |
 | `cargo` / Rust | `uv sync` builds | `config-hierarchy` is a git-pinned source build; mise's `cargo` shim fails unless rust is active, so prepend `/home/t3code/.cargo/bin` to `PATH` for `uv add`/`uv sync` |
+| `config-hierarchy` | Config backend | Project dependency (git pin to unreleased fixes); owns discovery, TOML parsing, interpolation and merge. Inspect the effective layers with `3gpp-crawler config doctor [--json]` and `config show --sources` — do not reimplement discovery |
 
 After the workspace move, `.venv` console scripts keep the old shebang; run
 test and CLI tools as `uv run python -m pytest` / `uv run python -m ...`
