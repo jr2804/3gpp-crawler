@@ -7,12 +7,12 @@ keeps the project's error type at the boundary.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from config_hierarchy import Hierarchy, HierarchyError, MergedConfig, Overlay, load
+from config_hierarchy import ConfigFile, Hierarchy, HierarchyError, MergedConfig, Overlay, load
 
-from tdoc_crawler.config.sources import ConfigLoadError
+from tdoc_crawler.config.errors import ConfigLoadError
 
 PROJECT_DIR_NAME = "3gpp-crawler"
 """Application name used for every scope of the hierarchy."""
@@ -59,16 +59,41 @@ def discover_config_paths(cwd: Path | None = None, home: Path | None = None) -> 
     return build_hierarchy().discover(cwd=cwd, home=home)
 
 
-def load_config(paths: Sequence[Path]) -> MergedConfig:
+def load_config(
+    paths: Sequence[Path],
+    *,
+    interpolate: bool = False,
+    strict: bool = True,
+    env: Mapping[str, str] | None = None,
+) -> MergedConfig:
     """Read configuration files, keeping the given order.
 
     Args:
         paths: Configuration files, highest precedence first.
+        interpolate: Replace ``${VAR}`` placeholders in string values.
+        strict: Raise when a placeholder has no value; otherwise leave it.
+        env: Variables used for interpolation. Defaults to the process
+            environment.
 
     Returns:
         The parsed files in the same order.
     """
-    return load(paths)
+    return load(paths, interpolate=interpolate, strict=strict, env=env)
+
+
+def merge_documents(configs: Sequence[Mapping[str, object]]) -> dict[str, object]:
+    """Merge parsed documents with the library's closest-wins overlay.
+
+    Args:
+        configs: Documents in precedence order, lowest first.
+
+    Returns:
+        The merged document.
+    """
+    files = tuple(ConfigFile(path=Path(f"<config:{index}>"), data=document) for index, document in enumerate(reversed(configs)) if document)
+    if not files:
+        return {}
+    return dict(MergedConfig(files=files).overlay().data)
 
 
 def overlay(config: MergedConfig) -> Overlay:
@@ -105,6 +130,7 @@ __all__ = [
     "build_hierarchy",
     "discover_config_paths",
     "load_config",
+    "merge_documents",
     "overlay",
     "translate_error",
 ]

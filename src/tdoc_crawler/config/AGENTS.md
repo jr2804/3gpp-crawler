@@ -18,17 +18,28 @@ config.credentials.username  # Portal credentials
 config.crawl.workers  # Concurrent workers
 ```
 
-**Config discovery** (later overrides earlier; implemented in `config/sources.py`):
+**Config discovery** (later overrides earlier; implemented as a façade over
+`config/hierarchy.py` in `config/sources.py`):
 
-1. Global: `~/.config/3gpp-crawler/config.toml`, then `~/.config/3gpp-crawler/conf.d/*.toml` (alphabetical)
-1. Project (CWD): `.config/.3gpp-crawler/conf.d/*.toml`, `.config/.3gpp-crawler/config.toml`, `.config/3gpp-crawler.toml`, `.3gpp-crawler/config.toml`, `.3gpp-crawler.toml`, `3gpp-crawler.toml` (highest project precedence)
+1. Global: `~/.config/3gpp-crawler/conf.d/*.toml` (alphabetical), then
+   `~/.config/3gpp-crawler/config.toml`
+2. Project (CWD), lowest to highest: `.config/3gpp-crawler/conf.d/*.toml`,
+   `.config/3gpp-crawler/config.toml`, `.config/.3gpp-crawler/conf.d/*.toml`
+   (legacy shim), `.config/.3gpp-crawler/config.toml`,
+   `.config/3gpp-crawler.toml`, `.3gpp-crawler/config.toml`,
+   `3gpp-crawler.toml`, `.3gpp-crawler.toml`, `3gpp-crawler.local.toml`,
+   `.3gpp-crawler.local.toml` (highest)
 
-**config-hierarchy adapter:** `config/hierarchy.py` owns the future
-discovery/merge wiring — `PROJECT_DIR_NAME`, `PROJECT_FILES` (highest
+**config-hierarchy adapter:** `config/hierarchy.py` owns discovery, parsing,
+interpolation and merging — `PROJECT_DIR_NAME`, `PROJECT_FILES` (highest
 precedence first), `build_hierarchy()`, `discover_config_paths()`,
-`load_config()`, `overlay()` and `translate_error()`. `sources.py` is still the
-live path; route new work through the adapter and do not add a second
-discovery or merge implementation. The dependency is a git pin because the
+`load_config(interpolate=..., strict=...)`, `merge_documents()`, `overlay()`
+and `translate_error()`. `sources.py` is a thin façade: it reverses discovery
+to lowest-first, inserts the legacy `.config/.3gpp-crawler/conf.d` shim at its
+old rank, parses YAML/JSON itself (value-level `${VAR}` interpolation, unset
+left literal), and delegates TOML + merge to the library. `ConfigLoadError`
+lives in `config/errors.py` and is re-exported from `sources.py`. Do not add a
+second discovery/merge implementation. The dependency is a git pin because the
 required upstream fixes are unreleased, so `uv sync` builds it from source.
 
 **Precedence:** CLI args > Config file > Env vars > Defaults

@@ -109,6 +109,57 @@ class TestDiscoverConfigFiles:
         assert any(f.name == "settings.yml" for f in files)
         assert any(f.name == "config.json" for f in files)
 
+    def test_legacy_drop_in_ranks_between_canonical_dir_and_legacy_entry(self, tmp_path: Path) -> None:
+        """Legacy .config/.3gpp-crawler/conf.d ranks above the canonical project dir."""
+        canonical = tmp_path / ".config" / "3gpp-crawler" / "config.toml"
+        canonical.parent.mkdir(parents=True)
+        canonical.write_text("[canonical]\nvalue = 0")
+        legacy_dropin = tmp_path / ".config" / ".3gpp-crawler" / "conf.d" / "a.toml"
+        legacy_dropin.parent.mkdir(parents=True)
+        legacy_dropin.write_text("[legacy]\nvalue = 1")
+        legacy_entry = tmp_path / ".config" / ".3gpp-crawler" / "config.toml"
+        legacy_entry.write_text("[legacy]\nvalue = 2")
+
+        files = discover_config_files(cwd=tmp_path)
+
+        assert files.index(canonical) < files.index(legacy_dropin) < files.index(legacy_entry)
+
+    def test_resolves_every_location_in_precedence_order(self, tmp_path: Path) -> None:
+        """Every known location is discovered, lowest precedence first."""
+        home = tmp_path / "home"
+        locations = [
+            home / ".config" / "3gpp-crawler" / "conf.d" / "00-user.toml",
+            home / ".config" / "3gpp-crawler" / "config.toml",
+            tmp_path / ".config" / "3gpp-crawler" / "conf.d" / "00-project.toml",
+            tmp_path / ".config" / "3gpp-crawler" / "config.toml",
+            tmp_path / ".config" / ".3gpp-crawler" / "conf.d" / "00-legacy.toml",
+            tmp_path / ".config" / ".3gpp-crawler" / "config.toml",
+            tmp_path / ".config" / "3gpp-crawler.toml",
+            tmp_path / ".3gpp-crawler" / "config.toml",
+            tmp_path / "3gpp-crawler.toml",
+            tmp_path / ".3gpp-crawler.toml",
+            tmp_path / "3gpp-crawler.local.toml",
+            tmp_path / ".3gpp-crawler.local.toml",
+        ]
+        for location in locations:
+            location.parent.mkdir(parents=True, exist_ok=True)
+            location.write_text("[scope]\nvalue = 1")
+
+        files = discover_config_files(cwd=tmp_path, home=home)
+
+        assert files == locations
+
+    def test_global_scope_resolves_injected_home(self, tmp_path: Path) -> None:
+        """The user scope comes from the injected home, not Path.home()."""
+        home = tmp_path / "home"
+        global_config = home / ".config" / "3gpp-crawler" / "config.toml"
+        global_config.parent.mkdir(parents=True)
+        global_config.write_text("[http]\ncache_ttl = 7200")
+
+        files = discover_config_files(cwd=tmp_path, home=home)
+
+        assert global_config in files
+
 
 class TestLoadConfigFile:
     """Test load_config_file function."""
@@ -207,6 +258,39 @@ class TestLoadConfigFile:
         result = load_config_file(config_file)
 
         assert _section(result, "http")["cache_ttl"] == "${NONEXISTENT_VAR}"
+
+    def test_interpolates_env_vars_toml(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Interpolates ${ENV_VAR} patterns in TOML files."""
+        monkeypatch.setenv("TEST_CACHE_TTL", "9999")
+
+        config_file = tmp_path / "config.toml"
+        config_file.write_text('[http]\ncache_ttl = "${TEST_CACHE_TTL}"')
+
+        result = load_config_file(config_file)
+
+        assert _section(result, "http")["cache_ttl"] == "9999"
+
+    def test_interpolation_default_falls_back(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """${VAR:-default} uses the default when the variable is unset."""
+        monkeypatch.delenv("TEST_UNSET_VAR", raising=False)
+
+        config_file = tmp_path / "config.toml"
+        config_file.write_text('[http]\ntimeout = "${TEST_UNSET_VAR:-42}"')
+
+        result = load_config_file(config_file)
+
+        assert _section(result, "http")["timeout"] == "42"
+
+    def test_interpolation_escaped_placeholder_is_literal(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """$${VAR} renders the literal placeholder."""
+        monkeypatch.setenv("TEST_CACHE_TTL", "9999")
+
+        config_file = tmp_path / "config.toml"
+        config_file.write_text('[http]\ncache_ttl = "$${TEST_CACHE_TTL}"')
+
+        result = load_config_file(config_file)
+
+        assert _section(result, "http")["cache_ttl"] == "${TEST_CACHE_TTL}"
 
 
 class TestMergeConfigs:
