@@ -1,34 +1,35 @@
-"""Export ThreeGPPConfig to various file formats with documentation."""
+"""Export ThreeGPPConfig to a documented TOML file.
+
+TOML is the only configuration format this project reads or writes, so the
+exporter emits exactly what :mod:`tdoc_crawler.config.sources` can load back.
+"""
 
 from __future__ import annotations
 
-import json
+import itertools
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from enum import Enum, StrEnum
 from pathlib import Path
 
-import yaml
 from pydantic.fields import FieldInfo
+from pydantic_core import PydanticUndefined
 
 from tdoc_crawler.config.settings import ThreeGPPConfig
-from tdoc_crawler.utils.json_types import JSONScalar, JSONValue
+from tdoc_crawler.utils.json_types import JSONScalar
 
 type ExportValue = JSONScalar | Path | date | datetime | time | list[ExportValue] | dict[str, ExportValue]
 """A configuration value as produced by ``model_dump()`` (paths kept as paths)."""
 
-
-class ConfigFormat(StrEnum):
-    """Serialization format for exported configuration."""
-
-    TOML = "toml"
-    YAML = "yaml"
-    JSON = "json"
+CONFIG_FILE_SUFFIX = ".toml"
+"""The only config file format the project reads and writes."""
 
 
 @dataclass(frozen=True, slots=True)
 class ConfigField:
     """One exported configuration field with its value and metadata."""
+
+    name: str
+    """Field name inside its section."""
 
     value: ExportValue
     """Current value of the field."""
@@ -44,205 +45,117 @@ class ConfigField:
 
 
 class ConfigExporter:
-    """Export configuration to file formats with documentation comments."""
+    """Export configuration to TOML with documentation comments."""
 
     def __init__(self, config: ThreeGPPConfig | None = None):
         """Initialize with config instance (or create with defaults)."""
         self.config = config or ThreeGPPConfig()
 
-    def export(self, format: ConfigFormat | str = ConfigFormat.TOML) -> str:
-        """Export config to string in specified format with comments."""
-        if format == ConfigFormat.TOML:
-            return self._export_toml()
-        if format == ConfigFormat.YAML:
-            return self._export_yaml()
-        if format == ConfigFormat.JSON:
-            return self._export_json()
-        msg = f"Unsupported format: {format}"
-        raise ValueError(msg)
+    def export(self) -> str:
+        """Export config to a commented TOML document."""
+        return self._export_toml()
 
-    def save(self, path: Path, format: ConfigFormat | str = ConfigFormat.TOML, force: bool = False) -> None:
-        """Save config to file.
+    def save(self, path: Path, force: bool = False) -> None:
+        """Save config to a TOML file.
 
         Args:
-            path: Output file path.
-            format: Output format (toml, yaml, json).
+            path: Output file path; must end in ``.toml``.
             force: If True, overwrite existing file.
 
         Raises:
+            ValueError: If the path does not use the ``.toml`` suffix.
             FileExistsError: If file exists and force is False.
         """
+        if path.suffix.lower() != CONFIG_FILE_SUFFIX:
+            msg = f"Unsupported config file format {path.suffix or '<none>'!r}; only TOML is supported"
+            raise ValueError(msg)
         if path.exists() and not force:
             msg = f"File exists: {path}. Use --force to overwrite."
             raise FileExistsError(msg)
 
-        content = self.export(format)
-        path.write_text(content, encoding="utf-8")
+        path.write_text(self.export(), encoding="utf-8")
 
-    def _get_all_fields(self) -> dict[str, ConfigField]:
-        """Get all fields with their values and metadata."""
-        fields: dict[str, ConfigField] = {}
-        config_data = self.config.model_dump()
+    def _get_all_fields(self) -> list[ConfigField]:
+        """Return every exported field, grouped in section order."""
+        dumped = self.config.model_dump()
+        fields: list[ConfigField] = []
 
-        # Walk through all subconfigs
-        for section_name in ("path", "http", "credentials", "crawl", "checkout", "extract", "output", "http_cache", "ai"):
-            if hasattr(self.config, section_name):
-                section = getattr(self.config, section_name)
-                section_data = config_data.get(section_name, {})
-                section_model = type(section)
-                section_fields = section_model.model_fields if hasattr(section_model, "model_fields") else {}
-
-                for field_name, field_info in section_fields.items():
-                    value = section_data.get(field_name)
-                    default = _default_value_for_field(field_info)
-                    description = field_info.description if hasattr(field_info, "description") else None
-                    fields[f"{section_name}.{field_name}"] = ConfigField(
-                        value=value,
-                        default=default,
-                        description=description,
-                        section=section_name,
-                    )
+        for section_name, section_info in ThreeGPPConfig.model_fields.items():
+            section = getattr(self.config, section_name, None)
+            section_fields = getattr(type(section), "model_fields", {})
+            if not section_fields:
+                continue
+            section_values = dumped.get(section_name, {})
+            for field_name, field_info in section_fields.items():
+                fields.append(
+                    ConfigField(
+                        name=field_name,
+                        value=section_values.get(field_name),
+                        default=_default_value_for_field(field_info),
+                        description=field_info.description,
+                        section=section_info.alias or section_name,
+                    ),
+                )
 
         return fields
 
     def _export_toml(self) -> str:
-        """Export to TOML with comments from field descriptions."""
-        lines = ["# 3GPP Crawler Configuration", ""]
-        lines.append("# This file was generated by `tdoc-crawler config init`")
-        lines.append("# Default values are defined in ThreeGPPConfig using Field(default=...)")
-        lines.append("")
-
-        current_section = None
-        fields = self._get_all_fields()
-
-        for key, meta in fields.items():
-            section = meta.section
-            field_name = key.split(".", 1)[1] if "." in key else key
-            description = meta.description
-            value = meta.value
-            default = meta.default
-
-            if section != current_section:
-                if current_section is not None:
-                    lines.append("")
-                lines.append(f"[{section}]")
-                lines.append("")
-                current_section = section
-
-            if description:
-                lines.append(f"# {description}")
-            if default is not None:
-                lines.append(f"# Default: {default}")
-
-            formatted_value = self._format_toml_value(value)
-            lines.append(f"{field_name} = {formatted_value}")
-            lines.append("")
-
-        return "\n".join(lines)
-
-    def _export_yaml(self) -> str:
-        """Export to YAML with comments from field descriptions."""
-        # YAML doesn't support inline comments in the same way, so we use a different approach
-        # We'll add a header and use YAML's native comment syntax
+        """Render sections with field descriptions and defaults as comments."""
         lines = [
             "# 3GPP Crawler Configuration",
-            "# This file was generated by `tdoc-crawler config init`",
+            "",
+            "# This file was generated by `3gpp-crawler config init`",
             "# Default values are defined in ThreeGPPConfig using Field(default=...)",
             "",
         ]
 
-        config_data = self._resolve_paths_for_json(self.config.model_dump())
-        yaml_str = yaml.safe_dump(config_data, default_flow_style=False, sort_keys=False)
+        for section, fields in itertools.groupby(self._get_all_fields(), key=lambda field: field.section):
+            lines.append(f"[{section}]")
+            lines.append("")
+            for field in fields:
+                if not _is_toml_representable(field.value):
+                    # TOML has no null; omitting the key keeps the default.
+                    continue
+                if field.description:
+                    lines.append(f"# {field.description}")
+                if field.default is not None:
+                    lines.append(f"# Default: {_toml_value_to_string(field.default)}")
+                lines.append(f"{field.name} = {_toml_value_to_string(field.value)}")
+                lines.append("")
 
-        # Add comment for each top-level section
-        sections_with_comments = {
-            "path": "File system paths",
-            "http": "HTTP client and caching configuration",
-            "credentials": "ETSI Online (EOL) portal credentials",
-            "crawl": "Crawling behavior and filter configuration",
-            "checkout": "Main-document selection for TDoc archives",
-            "extract": "Archive extraction: output flattening and skip patterns",
-            "output": "Output configuration",
-            "http_cache": "HTTP cache settings",
-            "ai": "AI/LLM configuration",
-        }
+        return "\n".join(lines)
 
-        result_lines = []
-        for line in yaml_str.splitlines():
-            stripped = line.rstrip()
-            if stripped.endswith(":") and not stripped.startswith("#"):
-                # This is a section header
-                section_name = stripped[:-1]
-                if section_name in sections_with_comments:
-                    result_lines.append(f"# {sections_with_comments[section_name]}")
-            result_lines.append(line)
 
-        return "\n".join(lines + result_lines)
+def _is_toml_representable(value: ExportValue) -> bool:
+    """Tell whether *value* can be written as a TOML literal.
 
-    def _export_json(self) -> str:
-        """Export to JSON (comments not supported, so just data)."""
-        config_data = self._resolve_paths_for_json(self.config.model_dump())
-        return json.dumps(config_data, indent=2)
+    TOML has no ``null``, so unset optional settings are omitted; loading the
+    file then leaves the model default in place.
+    """
+    return value is not None
 
-    def _resolve_paths_for_json(self, data: dict[str, ExportValue]) -> dict[str, JSONValue]:
-        """Resolve Path objects to strings for JSON serialization.
 
-        Args:
-            data: Exported configuration data.
-
-        Returns:
-            The same data with paths (and dates) converted to JSON values.
-        """
-        result: dict[str, JSONValue] = {}
-        for key, value in data.items():
-            result[key] = self._to_json_value(value)
-        return result
-
-    def _to_json_value(self, value: ExportValue) -> JSONValue:
-        """Convert a single configuration value into a JSON value."""
-        if isinstance(value, Path):
-            return str(value)
-        if isinstance(value, Enum):
-            return self._to_json_value(value.value)
-        if isinstance(value, dict):
-            return {key: self._to_json_value(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [self._to_json_value(item) for item in value]
-        if isinstance(value, (date, datetime, time)):
-            return value.isoformat()
-        return value
-
-    def _format_toml_value(self, value: ExportValue) -> str:
-        """Format Python value for TOML output."""
-        return self._toml_value_to_string(value)
-
-    def _toml_value_to_string(self, value: ExportValue) -> str:
-        """Convert value to TOML-compatible string representation."""
-        result = None
-        if value is None:
-            result = "null"
-        elif isinstance(value, bool):
-            result = "true" if value else "false"
-        elif isinstance(value, (int, float)):
-            result = str(value)
-        elif isinstance(value, Path):
-            result = f'"{value!s}"'
-        elif isinstance(value, str):
-            escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-            result = f'"{escaped}"'
-        elif isinstance(value, list):
-            result = "[" + ", ".join(self._toml_value_to_string(item) for item in value) + "]"
-        else:
-            result = f'"{value!s}"'
-        return result
+def _toml_value_to_string(value: ExportValue) -> str:
+    """Render *value* as a TOML literal."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value_to_string(item) for item in value) + "]"
+    if isinstance(value, dict):
+        items = ", ".join(f"{key} = {_toml_value_to_string(item)}" for key, item in value.items())
+        return "{" + items + "}"
+    escaped = str(value).replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
 
 
 def _default_value_for_field(info: FieldInfo) -> ExportValue:
     """Extract the default value from a pydantic field info."""
     default = info.default
-    if callable(default):
+    if default is PydanticUndefined or callable(default):
         return None
     return default
 
 
-__all__ = ["ConfigExporter", "ConfigFormat"]
+__all__ = ["CONFIG_FILE_SUFFIX", "ConfigExporter", "ConfigField", "ExportValue"]

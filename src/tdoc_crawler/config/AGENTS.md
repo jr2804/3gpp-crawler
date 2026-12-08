@@ -30,21 +30,24 @@ over `config/hierarchy.py` in `config/sources.py`):
    `.3gpp-crawler.local.toml` (highest)
 
 Hidden variants outrank their shared file, `.local` variants outrank non-local,
-and `conf.d` fragments rank below their scope's directory entry. Every
-discovered file is TOML; YAML/JSON are read only through an explicit
-`--config`/`config validate --file`. Parent-directory search is active, so an
-ancestor `3gpp-crawler.toml` applies. `docs/config.md` owns the full ordered
+and `conf.d` fragments rank below their scope's directory entry. TOML is the
+only format: every discovered file, every `conf.d` drop-in, `--config <file>`
+and `config validate --file` all require `.toml`, and a non-TOML file is
+rejected with an error naming the format. Parent-directory search is active, so
+an ancestor `3gpp-crawler.toml` applies. `docs/config.md` owns the full ordered
 location table.
 
 **config-hierarchy adapter:** `config/hierarchy.py` owns discovery, parsing,
 interpolation and merging — `PROJECT_DIR_NAME`, `PROJECT_FILES` (highest
 precedence first), `build_hierarchy()`, `discover_config_paths()`,
 `load_config(interpolate=..., strict=...)` and `merge_documents()`.
-`sources.py` is a thin façade: it reverses discovery to lowest-first, parses
-YAML/JSON itself (value-level `${VAR}` interpolation, unset left literal), and
-delegates TOML + merge to the library. `ConfigLoadError` lives in
-`config/errors.py` and is re-exported from `sources.py`. Do not add a second
-discovery/merge implementation, and do not reintroduce the removed
+`sources.py` is a thin façade: it reverses discovery to lowest-first and
+delegates parsing and merging to the library (value-level `${VAR}`
+interpolation, unset left literal). `ConfigLoadError` lives in
+`config/errors.py` and is re-exported from `sources.py`. `config/export.py`
+owns the only writer (`ConfigExporter`, TOML); `None` values are omitted
+because TOML has no null. Do not add a second discovery/merge implementation,
+do not reintroduce YAML/JSON parsing, and do not reintroduce the removed
 `.config/.3gpp-crawler` locations or any other compatibility shim. The
 dependency is PyPI `config-hierarchy>=2026.12.4` (wheels; no Rust toolchain
 needed).
@@ -125,5 +128,5 @@ manager = resolve_cache_manager()
 3gpp-crawler config show
 3gpp-crawler config show --sources   # key, value, winning file, overridden values
 3gpp-crawler config doctor [--json]  # searched locations, used files, parse problems
-3gpp-crawler config validate --file config.yaml  # TOML/YAML/JSON
+3gpp-crawler config validate --file config.toml  # TOML only
 ```

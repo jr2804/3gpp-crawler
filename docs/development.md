@@ -115,8 +115,9 @@ full ordered location list and precedence rules.
 
 **Precedence:** CLI args > Config file > Environment variables > Defaults
 
-**Supported formats:** TOML for single-file locations; `conf.d` directories also
-accept YAML and JSON.
+**Supported formats:** TOML only, for both single-file locations and `conf.d`
+directories. A `.yaml`, `.yml` or `.json` file is rejected with an error naming
+the format.
 
 **Environment variable prefixes:**
 

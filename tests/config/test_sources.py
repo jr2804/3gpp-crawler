@@ -93,7 +93,7 @@ class TestDiscoverConfigFiles:
                 conf_d.rmdir()
 
     def test_conf_d_discovers_only_toml(self, tmp_path: Path) -> None:
-        """Discovery is TOML-only; YAML/JSON need an explicit file."""
+        """Discovery is TOML-only; non-TOML drop-ins are ignored."""
         conf_d = tmp_path / ".config" / "3gpp-crawler" / "conf.d"
         conf_d.mkdir(parents=True)
 
@@ -155,25 +155,6 @@ class TestLoadConfigFile:
         assert _section(result, "http")["cache_ttl"] == 7200
         assert _section(result, "http")["cache_enabled"] is True
 
-    def test_loads_yaml_file(self, tmp_path: Path) -> None:
-        """Loads YAML file correctly."""
-        config_file = tmp_path / "config.yaml"
-        config_file.write_text("http:\n  cache_ttl: 7200\n  cache_enabled: true")
-
-        result = load_config_file(config_file)
-
-        assert _section(result, "http")["cache_ttl"] == 7200
-        assert _section(result, "http")["cache_enabled"] is True
-
-    def test_loads_json_file(self, tmp_path: Path) -> None:
-        """Loads JSON file correctly."""
-        config_file = tmp_path / "config.json"
-        config_file.write_text('{"http": {"cache_ttl": 7200}}')
-
-        result = load_config_file(config_file)
-
-        assert _section(result, "http")["cache_ttl"] == 7200
-
     def test_returns_empty_dict_for_missing_file(self, tmp_path: Path) -> None:
         """Returns empty dict for non-existent file."""
         result = load_config_file(tmp_path / "nonexistent.toml")
@@ -189,56 +170,23 @@ class TestLoadConfigFile:
 
         assert "Parse error" in str(exc_info.value)
 
-    def test_raises_error_for_invalid_yaml(self, tmp_path: Path) -> None:
-        """Raises ConfigLoadError for invalid YAML."""
-        config_file = tmp_path / "config.yaml"
-        config_file.write_text("invalid: yaml: content: [")
+    @pytest.mark.parametrize(
+        ("filename", "content"),
+        [
+            ("config.yaml", "http:\n  cache_ttl: 7200"),
+            ("config.yml", "http:\n  cache_ttl: 7200"),
+            ("config.json", '{"http": {"cache_ttl": 7200}}'),
+        ],
+    )
+    def test_rejects_non_toml_files(self, tmp_path: Path, filename: str, content: str) -> None:
+        """Non-TOML config files are rejected with a format-specific error."""
+        config_file = tmp_path / filename
+        config_file.write_text(content)
 
         with pytest.raises(ConfigLoadError) as exc_info:
             load_config_file(config_file)
 
-        assert "Parse error" in str(exc_info.value)
-
-    def test_raises_error_for_invalid_json(self, tmp_path: Path) -> None:
-        """Raises ConfigLoadError for invalid JSON."""
-        config_file = tmp_path / "config.json"
-        config_file.write_text("{invalid json}")
-
-        with pytest.raises(ConfigLoadError) as exc_info:
-            load_config_file(config_file)
-
-        assert "Parse error" in str(exc_info.value)
-
-    def test_interpolates_env_vars_yaml(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Interpolates ${ENV_VAR} patterns in YAML files."""
-        monkeypatch.setenv("TEST_CACHE_TTL", "9999")
-
-        config_file = tmp_path / "config.yaml"
-        config_file.write_text("http:\n  cache_ttl: ${TEST_CACHE_TTL}")
-
-        result = load_config_file(config_file)
-
-        assert _section(result, "http")["cache_ttl"] == "9999"
-
-    def test_interpolates_env_vars_json(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Interpolates ${ENV_VAR} patterns in JSON files."""
-        monkeypatch.setenv("TEST_CACHE_TTL", "9999")
-
-        config_file = tmp_path / "config.json"
-        config_file.write_text('{"http": {"cache_ttl": "${TEST_CACHE_TTL}"}}')
-
-        result = load_config_file(config_file)
-
-        assert _section(result, "http")["cache_ttl"] == "9999"
-
-    def test_interpolates_missing_env_var_as_literal(self, tmp_path: Path) -> None:
-        """Missing env vars are left as-is."""
-        config_file = tmp_path / "config.yaml"
-        config_file.write_text("http:\n  cache_ttl: ${NONEXISTENT_VAR}")
-
-        result = load_config_file(config_file)
-
-        assert _section(result, "http")["cache_ttl"] == "${NONEXISTENT_VAR}"
+        assert "only TOML is supported" in str(exc_info.value)
 
     def test_interpolates_env_vars_toml(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Interpolates ${ENV_VAR} patterns in TOML files."""
@@ -261,6 +209,17 @@ class TestLoadConfigFile:
         result = load_config_file(config_file)
 
         assert _section(result, "http")["timeout"] == "42"
+
+    def test_interpolation_leaves_unset_placeholder_literal(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An unset variable without a default is left as-is."""
+        monkeypatch.delenv("TEST_UNSET_VAR", raising=False)
+
+        config_file = tmp_path / "config.toml"
+        config_file.write_text('[http]\ntimeout = "${TEST_UNSET_VAR}"')
+
+        result = load_config_file(config_file)
+
+        assert _section(result, "http")["timeout"] == "${TEST_UNSET_VAR}"
 
     def test_interpolation_escaped_placeholder_is_literal(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """$${VAR} renders the literal placeholder."""

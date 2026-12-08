@@ -16,7 +16,7 @@ from rich.table import Table
 
 from tdoc_crawler.cli._shared import GlobSafeTyper
 from tdoc_crawler.cli.constants import HELP_PANEL_CONFIG, SECTION_DESCRIPTIONS
-from tdoc_crawler.config.export import ConfigExporter, ConfigFormat
+from tdoc_crawler.config.export import ConfigExporter
 from tdoc_crawler.config.resolution import ResolvedConfig
 from tdoc_crawler.config.settings import ThreeGPPConfig
 from tdoc_crawler.config.sources import ConfigLoadError, load_config_file
@@ -25,19 +25,11 @@ console = Console()
 
 ConfigInitPathArgument = Annotated[
     Path,
-    typer.Argument(help="Output file path"),
-]
-ConfigInitFormatOption = Annotated[
-    ConfigFormat,
-    typer.Option("--format", "-f", help="File format (toml, yaml, json)"),
+    typer.Argument(help="Output file path (TOML)"),
 ]
 ConfigInitForceOption = Annotated[
     bool,
     typer.Option("--force", help="Overwrite existing file"),
-]
-ConfigOutputOption = Annotated[
-    ConfigFormat,
-    typer.Option("--output", "-o", help="Output format (toml, yaml, json)"),
 ]
 ConfigShowSourcesOption = Annotated[
     bool,
@@ -66,26 +58,27 @@ config_app = GlobSafeTyper(help="Manage configuration")
 @config_app.command("init", rich_help_panel=HELP_PANEL_CONFIG)
 def config_init(
     output: ConfigInitPathArgument,
-    format: ConfigInitFormatOption = ConfigFormat.TOML,
     force: ConfigInitForceOption = False,
 ) -> None:
-    """Generate default configuration file."""
+    """Generate a default TOML configuration file."""
     exporter = ConfigExporter()
 
     try:
-        exporter.save(output, format=format, force=force)
+        exporter.save(output, force=force)
         rprint(f"[green]Configuration written to:[/green] {output}")
     except FileExistsError as e:
+        rprint(f"[red]Error:[/red] {e}")
+        raise typer.Exit(1)
+    except ValueError as e:
         rprint(f"[red]Error:[/red] {e}")
         raise typer.Exit(1)
 
 
 @config_app.command("show", rich_help_panel=HELP_PANEL_CONFIG)
 def config_show(
-    output: ConfigOutputOption = ConfigFormat.TOML,
     sources: ConfigShowSourcesOption = False,
 ) -> None:
-    """Display current configuration (stdout).
+    """Display current configuration as TOML (stdout).
 
     With ``--sources``, print a provenance table instead of the exported
     file: every setting, its winning value, the file that supplied it, and
@@ -94,7 +87,7 @@ def config_show(
     if sources:
         _print_sources(ThreeGPPConfig.resolve())
         return
-    typer.echo(ConfigExporter(ThreeGPPConfig.from_settings()).export(output))
+    typer.echo(ConfigExporter(ThreeGPPConfig.from_settings()).export())
 
 
 def _print_sources(resolved: ResolvedConfig[ThreeGPPConfig]) -> None:
@@ -287,8 +280,8 @@ def _validate_from_file(file: Path) -> ThreeGPPConfig:
         rprint(f"[red]Error: File not found:[/red] {file}")
         raise typer.Exit(1)
 
-    # Syntax check through the same loader used by discovery, so TOML,
-    # YAML and JSON files are all accepted.
+    # Syntax check through the same loader used by discovery; the file must
+    # be TOML, because that is the only format discovery can read back.
     try:
         load_config_file(file)
     except ConfigLoadError as e:

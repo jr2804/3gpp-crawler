@@ -1,8 +1,10 @@
 """Configuration file discovery, loading, and merging.
 
 A thin façade over :mod:`tdoc_crawler.config.hierarchy`: the library owns
-discovery, parsing, interpolation and merging; this module keeps the public
-functions and the observable behaviour the rest of the project relies on.
+discovery, TOML parsing, interpolation and merging; this module keeps the
+public functions and the observable behaviour the rest of the project relies
+on. Configuration files are TOML only — a file with any other extension is
+rejected with :class:`ConfigLoadError` naming the format.
 
 Precedence (highest to lowest):
 1. CLI option value (explicit --config)
@@ -19,30 +21,22 @@ holds the full ordered table.
 
 from __future__ import annotations
 
-import json
-import os
-import re
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time
 from pathlib import Path
 from typing import cast
 
-import yaml
 from config_hierarchy import HierarchyError, UnsupportedFormatError
-from yaml.scanner import ScannerError
 
 from tdoc_crawler.config.errors import ConfigLoadError
 from tdoc_crawler.config.hierarchy import discover_config_paths, load_config, merge_documents
 from tdoc_crawler.utils.json_types import JSONScalar
 
 type ConfigValue = JSONScalar | date | datetime | time | Sequence[ConfigValue] | Mapping[str, ConfigValue]
-"""A value that can appear in a configuration file (TOML, YAML or JSON)."""
+"""A value that can appear in a TOML configuration file."""
 
 type ConfigDocument = Mapping[str, ConfigValue]
 """A parsed configuration file: top-level keys mapped to their values."""
-
-
-_ENV_VAR_PATTERN = re.compile(r"\$(\$?)\{([^}]+)\}")
 
 
 def discover_config_files(cwd: Path | None = None, home: Path | None = None) -> list[Path]:
@@ -68,8 +62,8 @@ def discover_config_files(cwd: Path | None = None, home: Path | None = None) -> 
 def load_config_file(config_file: Path) -> ConfigDocument:
     """Load a single config file and return its contents as a dict.
 
-    Supports TOML (.toml), YAML (.yaml, .yml), and JSON (.json) formats.
-    Environment variable interpolation is applied to string values.
+    Only TOML is supported. ``${VAR}`` interpolation is applied to string
+    values by the library.
 
     Args:
         config_file: Path to the config file.
@@ -78,38 +72,23 @@ def load_config_file(config_file: Path) -> ConfigDocument:
         Dictionary of config sections. Empty dict if file not found.
 
     Raises:
-        ConfigLoadError: If the file cannot be parsed or has permission issues.
+        ConfigLoadError: If the file cannot be parsed, has an unsupported
+            format, or has permission issues.
     """
     if not config_file.is_file():
         return {}
 
-    suffix = config_file.suffix.lower()
     try:
-        if suffix == ".toml":
-            data = _load_toml(config_file)
-        elif suffix in {".yaml", ".yml"}:
-            data = _interpolate_env_vars(_coerce_config_value(_load_yaml(config_file)))
-        elif suffix == ".json":
-            data = _interpolate_env_vars(_coerce_config_value(_load_json(config_file)))
-        else:
-            _raise_unsupported(config_file, suffix)
-    except ConfigLoadError:
-        raise
+        merged = load_config([config_file], interpolate=True, strict=False)
+    except UnsupportedFormatError as e:
+        raise ConfigLoadError(config_file, f"Unsupported file format {e.extension!r}; only TOML is supported") from e
     except PermissionError as e:
         raise ConfigLoadError(config_file, f"Permission denied: {e}") from e
-    except (HierarchyError, ValueError, json.JSONDecodeError) as e:
+    except (HierarchyError, ValueError) as e:
         raise ConfigLoadError(config_file, f"Parse error: {e}") from e
 
-    return _to_config_document(config_file, data)
-
-
-def _raise_unsupported(config_file: Path, suffix: str) -> None:
-    """Raise the project error for a file the library cannot parse."""
-    try:
-        load_config([config_file])
-    except UnsupportedFormatError as exc:
-        raise ConfigLoadError(config_file, f"Unsupported file format: {exc.extension}") from exc
-    raise ConfigLoadError(config_file, f"Unsupported file format: {suffix}")
+    data = merged.files[0].data if merged.files else {}
+    return _to_config_document(config_file, _coerce_config_value(data))
 
 
 def _to_config_document(config_file: Path, data: ConfigValue) -> ConfigDocument:
@@ -128,29 +107,6 @@ def _to_config_document(config_file: Path, data: ConfigValue) -> ConfigDocument:
     if not isinstance(data, dict):
         raise ConfigLoadError(config_file, f"Expected dict at root, got {type(data).__name__}")
     return data
-
-
-def _load_toml(config_file: Path) -> ConfigValue:
-    """Load a TOML config file through the hierarchy library."""
-    merged = load_config([config_file], interpolate=True, strict=False)
-    data = merged.files[0].data if merged.files else {}
-    return _coerce_config_value(data)
-
-
-def _load_yaml(config_file: Path) -> ConfigValue:
-    """Parse a YAML config file."""
-    with config_file.open("r", encoding="utf-8") as f:
-        try:
-            data = yaml.safe_load(f)
-        except ScannerError as e:
-            raise ConfigLoadError(config_file, f"Parse error: {e}") from e
-    return data if data is not None else {}
-
-
-def _load_json(config_file: Path) -> ConfigValue:
-    """Parse a JSON config file."""
-    with config_file.open("r", encoding="utf-8") as f:
-        return json.load(f)
 
 
 def _coerce_config_value(value: object) -> ConfigValue:
@@ -175,41 +131,6 @@ def _coerce_config_value(value: object) -> ConfigValue:
         return {str(key): _coerce_config_value(item) for key, item in value.items()}
     msg = f"Unsupported config value type: {type(value).__name__}"
     raise ValueError(msg)
-
-
-def _interpolate_env_vars(value: ConfigValue) -> ConfigValue:
-    """Recursively interpolate ``${ENV_VAR}`` patterns in string values.
-
-    ``${VAR:-default}`` falls back to ``default`` when ``VAR`` is unset or
-    empty, ``$${VAR}`` is the literal ``${VAR}``, and an unset variable
-    without a default is left in place.
-
-    Args:
-        value: The value to interpolate (may be nested).
-
-    Returns:
-        The value with environment variables interpolated.
-    """
-    if isinstance(value, str):
-        return _ENV_VAR_PATTERN.sub(_replace_env_var, value)
-    if isinstance(value, dict):
-        return {key: _interpolate_env_vars(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_interpolate_env_vars(item) for item in value]
-    return value
-
-
-def _replace_env_var(match: re.Match[str]) -> str:
-    """Replace one ``${...}`` placeholder with its environment value."""
-    escaped, expression = match.groups()
-    if escaped:
-        return "${" + expression + "}"
-
-    name, separator, default = expression.partition(":-")
-    env_value = os.environ.get(name)
-    if separator:
-        return env_value if env_value else default
-    return env_value if env_value is not None else match.group(0)
 
 
 def merge_configs(configs: Sequence[ConfigDocument]) -> ConfigDocument:

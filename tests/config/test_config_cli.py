@@ -86,22 +86,22 @@ def _write_project_config(tmp_path: Path, content: str, name: str = "3gpp-crawle
     return path
 
 
-def test_validate_accepts_yaml_file(tmp_path: Path) -> None:
-    """`config validate --file` parses YAML instead of rejecting it as TOML."""
+def test_validate_rejects_yaml_file(tmp_path: Path) -> None:
+    """`config validate --file` rejects non-TOML files with a clear error."""
     path = tmp_path / "config.yaml"
     path.write_text("http:\n  timeout: 5\n", encoding="utf-8")
 
     result = runner.invoke(config_app, ["validate", "--file", str(path)])
 
-    assert result.exit_code in (0, 3), result.output
-    assert "Syntax error" not in result.output
+    assert result.exit_code == 1, result.output
+    assert "only TOML is supported" in result.output
 
 
-def test_init_yaml_round_trip(tmp_path: Path) -> None:
-    """A generated YAML config can be loaded and validated."""
-    path = tmp_path / "config.yaml"
+def test_init_writes_toml_round_trip(tmp_path: Path) -> None:
+    """A generated TOML config can be loaded and validated."""
+    path = tmp_path / "config.toml"
 
-    created = runner.invoke(config_app, ["init", str(path), "--format", "yaml"])
+    created = runner.invoke(config_app, ["init", str(path)])
     assert created.exit_code == 0, created.output
 
     document = load_config_file(path)
@@ -111,6 +111,33 @@ def test_init_yaml_round_trip(tmp_path: Path) -> None:
     validated = runner.invoke(config_app, ["validate", "--file", str(path)])
     assert validated.exit_code in (0, 3), validated.output
     assert "Syntax error" not in validated.output
+
+
+def test_init_rejects_non_toml_path(tmp_path: Path) -> None:
+    """`config init` refuses a non-TOML output path and writes nothing."""
+    path = tmp_path / "config.yaml"
+
+    result = runner.invoke(config_app, ["init", str(path)])
+
+    assert result.exit_code == 1, result.output
+    assert "only TOML is supported" in result.output
+    assert not path.exists()
+
+
+def test_init_rejects_format_option(tmp_path: Path) -> None:
+    """`config init --format` no longer exists: TOML is the only format."""
+    result = runner.invoke(config_app, ["init", str(tmp_path / "config.toml"), "--format", "yaml"])
+
+    assert result.exit_code != 0, result.output
+
+
+def test_show_rejects_output_option(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`config show -o` no longer exists: TOML is the only format."""
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(config_app, ["show", "-o", "yaml"])
+
+    assert result.exit_code != 0, result.output
 
 
 def test_doctor_exits_zero_without_config_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

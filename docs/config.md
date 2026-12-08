@@ -11,7 +11,7 @@ The 3gpp-crawler uses a composable configuration system with two complementary p
 
 Configuration can be provided via:
 
-- Config files (TOML discovered automatically; YAML/JSON with `--config`)
+- Config files (TOML only, discovered automatically)
 - Environment variables
 - CLI arguments
 
@@ -44,9 +44,10 @@ searched**, so a `3gpp-crawler.toml` in a repository's parent (or in `~`)
 applies even if you forgot it exists. Nearer parents win over farther ones.
 
 Every discovered file is `.toml`, including `conf.d` fragments (merged
-alphabetically inside their scope). YAML and JSON are read only when passed
-explicitly, via `--config <file>` or `config validate --file`. An explicit
-`--config` overrides the discovered files entirely.
+alphabetically inside their scope). That is also the only format accepted by
+`--config <file>` and `config validate --file`: a `.yaml`, `.yml` or `.json`
+file is rejected with an error naming the format. An explicit `--config`
+overrides the discovered files entirely.
 
 Ordering within a scope is deliberate:
 
@@ -78,7 +79,7 @@ systemone_base_url = "${TYPESAFE_BASE_URL:-https://api.typesafe.ai}"
   reject it).
 
 Interpolation happens on **values**, not on the raw file text: a placeholder
-must be inside a quoted TOML/YAML/JSON string. The interpolated value is always
+must be inside a quoted TOML string. The interpolated value is always
 a string; pydantic coerces it to the field's type (for example an `int`).
 
 #### Inspecting discovery
@@ -260,29 +261,28 @@ Show configuration documentation from the command line:
 Generate a default configuration file:
 
 ```bash
-# Generate TOML config (default)
+# Generate a TOML config file (TOML is the only supported format)
 3gpp-crawler config init 3gpp-crawler.toml
-
-# Generate YAML config (discovery is TOML-only; pass this file with --config)
-3gpp-crawler config init my-config.yaml --format yaml
 
 # Force overwrite existing
 3gpp-crawler config init 3gpp-crawler.toml --force
 ```
 
+The path must end in `.toml`; anything else is rejected. Settings without a
+value (optional credentials, for example) are omitted rather than written as
+`null`, because TOML has no null type — loading the file leaves their defaults
+in place.
+
 ## Config Show Command
 
-Display the current resolved configuration:
+Display the current resolved configuration as TOML:
 
 ```bash
-# Show as TOML (default)
+# Show the effective configuration as TOML
 3gpp-crawler config show
 
-# Show as YAML
-3gpp-crawler config show -o yaml
-
-# Show as JSON
-3gpp-crawler config show -o json
+# Show which file supplied each setting
+3gpp-crawler config show --sources
 ```
 
 ## Migration from .env
